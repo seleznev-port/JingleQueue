@@ -138,8 +138,8 @@
 
     .controls {
       justify-content: center;
-      gap: 18px;
-      margin: 12px 0 24px;
+      gap: 8px;
+      margin: 12px 0 20px;
     }
 
     button {
@@ -167,11 +167,13 @@
     }
 
     .controls button {
-      min-width: 94px;
+      min-width: 0;
+      flex: 1;
+      padding-inline: 3px;
     }
 
     .controls .primary {
-      min-width: 120px;
+      flex: 1.1;
       min-height: 52px;
     }
 
@@ -205,7 +207,7 @@
 
     .song button {
       padding: 6px;
-      min-width: 34px;
+      min-width: 42px;
       font-size: 15px;
     }
 
@@ -251,7 +253,7 @@
       }
 
       .song button {
-        min-width: 31px;
+        min-width: 38px;
       }
 
       .controls {
@@ -271,7 +273,7 @@
     <header>
       <div>
         <h1>Пульт ведущего</h1>
-        <small>Новый год у барашкиных</small>
+        <small>JingleQueue</small>
       </div>
 
       <div class="status" id="status">
@@ -362,14 +364,8 @@
     </button>
   </main>
 
-  <script
-    src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"
-    integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX"
-    crossorigin="anonymous"
-  ></script>
-
-  <script>
-    'use strict';
+  <script type="module">
+    import { createClient } from '@supabase/supabase-js';
 
     const $ = id => document.getElementById(id);
 
@@ -405,80 +401,28 @@
     let queueSignature = '';
     let timer = null;
 
-    const sessionKey = 'jingle-remote-pairing-v1';
+    const sessionKey = 'jingle.remote.phone.v2';
 
-    function configFromUrl() {
-      const p = new URLSearchParams(location.hash.slice(1));
-
-      if (p.has('session')) {
-        const config = {
-          session: p.get('session'),
-          db: p.get('db'),
-          key: p.get('key')
-        };
-
+    function readSession() {
+      const session = new URLSearchParams(location.hash.slice(1)).get('session');
+      if (session !== null) {
+        history.replaceState(null, '', location.pathname);
         try {
-          sessionStorage.setItem(
-            sessionKey,
-            JSON.stringify(config)
-          );
-
-          history.replaceState(
-            null,
-            '',
-            location.pathname + location.search
-          );
-        } catch {
-          // Используем исходный URL
-        }
-
-        return config;
+          sessionStorage.setItem(sessionKey, session);
+        } catch { /* Работает до перезагрузки. */ }
+        return session;
       }
-
       try {
-        return JSON.parse(
-          sessionStorage.getItem(sessionKey) || 'null'
-        );
+        return sessionStorage.getItem(sessionKey);
       } catch {
         return null;
       }
     }
 
-    function isPublicKey(key) {
-      if (typeof key !== 'string') return false;
-
-      if (key.startsWith('sb_publishable_')) {
-        return true;
-      }
-
-      try {
-        return JSON.parse(
-          atob(
-            key.split('.')[1]
-              .replace(/-/g, '+')
-              .replace(/_/g, '/')
-          )
-        ).role === 'anon';
-      } catch {
-        return false;
-      }
-    }
-
-    function validConfig(c) {
-      try {
-        return (
-          c &&
-          /^[a-f0-9]{48}$/.test(c.session) &&
-          new URL(c.db).protocol === 'https:' &&
-          new URL(c.db).origin === c.db &&
-          isPublicKey(c.key)
-        );
-      } catch {
-        return false;
-      }
-    }
-
-    const config = configFromUrl();
+    const session = readSession();
+    const paired = /^[a-f0-9]{48}$/.test(session || '');
+    let disconnected = false;
+    ui.disconnect.hidden = !paired;
 
     window.addEventListener('hashchange', () => {
       if (location.hash) location.reload();
@@ -619,9 +563,11 @@
         const del = button(
           '×',
           'Удалить песню',
-          () => command('delete', {
-            songId: song.id
-          })
+          () => {
+            if (confirm('Удалить «' + song.title + '» из очереди?')) {
+              command('delete', { songId: song.id });
+            }
+          }
         );
 
         del.className = 'danger';
@@ -635,7 +581,10 @@
 
     function render() {
       const online = connected();
-      const current = state?.current;
+      const current = online ? state?.current : null;
+      if (!online && lastState && !pending) {
+        message('Нет ответа. Проверь интернет и QR-код на экране ведущего.');
+      }
 
       ui.status.textContent = online
         ? 'Подключён'
@@ -810,6 +759,8 @@
     };
 
     ui.disconnect.onclick = () => {
+      disconnected = true;
+      ui.disconnect.hidden = true;
       subscribed = false;
       lastState = 0;
       state = null;
@@ -841,19 +792,13 @@
       render();
     };
 
-    if (!validConfig(config)) {
-      message(
-        'Открой страницу по QR-коду из интерфейса ведущего.'
-      );
-    } else if (!window.supabase?.createClient) {
-      message(
-        'Не удалось загрузить библиотеку подключения. Обнови страницу.'
-      );
+    if (!paired) {
+      message('На компьютере открой «Пульт» → «Включить пульт» и отсканируй QR-код.');
     } else {
       try {
-        client = window.supabase.createClient(
-          config.db,
-          config.key,
+        client = createClient(
+          import.meta.env.VITE_SUPABASE_URL,
+          import.meta.env.VITE_SUPABASE_ANON_KEY,
           {
             auth: {
               persistSession: false,
@@ -864,7 +809,7 @@
         );
 
         channel = client.channel(
-          `jingle-remote-v1-${config.session}`,
+          `jingle-remote-v1-${session}`,
           {
             config: {
               broadcast: {
@@ -885,6 +830,7 @@
               !Array.isArray(payload.queue)
             ) return;
 
+            if (!connected()) message('Связь с ведущим установлена');
             state = payload;
             lastState = Date.now();
 
@@ -902,7 +848,7 @@
             ) {
               clearPending(
                 payload.ok
-                  ? 'Команда выполнена'
+                  ? 'Ведущий получил команду'
                   : String(payload.message || 'Ошибка')
               );
             }
@@ -910,6 +856,7 @@
         );
 
         channel.subscribe(status => {
+          if (disconnected) return;
           subscribed = status === 'SUBSCRIBED';
 
           if (subscribed) {

@@ -2,6 +2,21 @@
 from playwright.sync_api import sync_playwright
 from urllib.parse import urlparse,parse_qs
 base=__import__('os').getenv('TEST_URL','http://localhost:4173')
+import json
+# Isolated Phoenix relay for Supabase Broadcast. No remote sockets or DB writes.
+rooms={}
+def relay(ws):
+    def receive(raw):
+        msg=json.loads(raw)
+        topic=msg['topic']
+        room=rooms.setdefault(topic,set())
+        if msg['event']=='phx_join':room.add(ws)
+        if msg['event']=='phx_leave':room.discard(ws)
+        ws.send(json.dumps(dict(msg,event='phx_reply',payload={'status':'ok','response':{}})))
+        if msg['event']=='broadcast':
+            for other in room-{ws}:
+                other.send(json.dumps(dict(msg,ref=None,join_ref=None)))
+    ws.on_message(receive)
 rows=[]
 errors=[]
 queries=[]
@@ -34,7 +49,7 @@ def route(r):
     if url.path=='/iframe_api':
         return r.fulfill(content_type='application/javascript',body="""window.YT={PlayerState:{PLAYING:1,PAUSED:2,ENDED:0},Player:class {
         constructor(el,o){window.ev=o.events;window.vid=o.videoId;setTimeout(ev.onReady,0)}
-        playVideo(){ev.onStateChange({data:1})} pauseVideo(){} getPlayerState(){return -1}
+        playVideo(){window.paused=false;ev.onStateChange({data:1})} pauseVideo(){window.paused=true} setVolume(v){window.volume=v} getPlayerState(){return -1}
         loadVideoById(id){window.vid=id;this.playVideo()} cueVideoById(id){window.vid=id}
         getCurrentTime(){return 2} destroy(){} }};
         window.onYouTubeIframeAPIReady()""")
@@ -46,7 +61,7 @@ with sync_playwright() as pw:
     h=b.new_page()
     for page in [g,h]:
         page.route('**/*',route)
-        page.route_web_socket('**/*',lambda ws:None)
+        page.route_web_socket('**/*',relay)
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.set_default_timeout(8000)
     g.goto(base)
@@ -122,4 +137,39 @@ with sync_playwright() as pw:
     h.wait_for_function("window.vid==='xFrGuyw1V8s'")
     assert queries==['abba dancing queen','one','two']
     print('error recovery, auto advance, reload, autoplay block and delete')
+    rows.extend(dict(id=str(i),title='Song '+str(i),artist='Test',youtube_id=str(i)*11) for i in [3,4])
+    h.get_by_role('button',name='Пульт',exact=True).click()
+    h.get_by_text('Включить пульт',exact=True).click()
+    link=h.get_by_label('Ссылка пульта')
+    link.wait_for()
+    url=link.input_value()
+    assert url.startswith(base+'/remote/#session=') and '&' not in url
+    g.goto(url)
+    g.get_by_text('Подключён',exact=True).wait_for()
+    assert '#' not in g.url
+    g.wait_for_function("document.querySelectorAll('.song').length===2")
+    for width in [320,375,390]:
+        g.set_viewport_size({'width':width,'height':750})
+        assert g.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    g.locator('#pause').tap()
+    h.wait_for_function('window.paused===true')
+    g.locator('#play').tap()
+    h.wait_for_function('window.paused===false')
+    g.locator('#volume').fill('37')
+    h.wait_for_function('window.volume===37')
+    g.get_by_label('Ниже').first.tap()
+    g.wait_for_function("document.querySelector('.song').textContent.includes('Song 4')")
+    g.once('dialog',lambda dialog:dialog.accept())
+    g.get_by_label('Удалить песню').last.tap()
+    g.wait_for_function("document.querySelectorAll('.song').length===1")
+    g.locator('#skip').tap()
+    h.wait_for_function("window.vid==='44444444444'")
+    g.reload()
+    g.get_by_text('Подключён',exact=True).wait_for()
+    h.get_by_text('Новый код',exact=True).click()
+    link.wait_for()
+    assert link.input_value()!=url
+    g.wait_for_function("document.querySelector('#skip').disabled",timeout=12000)
+    assert len(rows)==1 and not errors,(rows,errors)
+    print('remote pairing, playback, volume, reorder, delete, skip, reconnect and code rotation')
     b.close()

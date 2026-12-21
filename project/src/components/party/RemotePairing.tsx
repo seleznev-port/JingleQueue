@@ -43,18 +43,16 @@ export default function RemotePairing({
 }: Props) {
   const [open, setOpen] = useState(false);
 
-  const [site, setSite] = useState(() => {
-    try {
-      return localStorage.getItem('jingle.remote.site') ?? '';
-    } catch {
-      return '';
-    }
-  });
+  const [site, setSite] = useState('');
+  const [external, setExternal] = useState(false);
 
   const [copied, setCopied] = useState(false);
 
   const link = useMemo(() => {
-    if (!session || !site.trim()) return '';
+    if (!session) return '';
+    if (!external) {
+      return new URL('/remote/#session=' + session, window.location.origin).href;
+    }
 
     try {
       const url = new URL(site.trim());
@@ -87,7 +85,7 @@ export default function RemotePairing({
     } catch {
       return '';
     }
-  }, [session, site]);
+  }, [session, site, external]);
 
   const label = phoneConnected
     ? 'Телефон подключён'
@@ -122,7 +120,7 @@ export default function RemotePairing({
           aria-modal="true"
           aria-label="Подключение пульта"
         >
-          <section className="glass-strong w-full max-w-sm rounded-3xl bg-forest-950 p-6 text-cream">
+          <section className="glass-strong max-h-[92dvh] overflow-y-auto w-full max-w-sm rounded-3xl bg-forest-950 p-6 text-cream">
 
             <div className="flex items-center justify-between">
 
@@ -144,35 +142,35 @@ export default function RemotePairing({
               {label}
             </p>
 
-            <label
-              className="block text-xs text-cream/70"
-              htmlFor="remote-site"
-            >
-              Публичный адрес страницы пульта (HTTPS)
+            <p className="text-sm text-cream/80">
+              {session
+                ? 'Сканируй код своим телефоном. Для первого запуска музыки может понадобиться нажать Play на компьютере.'
+                : 'Включи пульт, чтобы получить личный QR-код для телефона.'}
+            </p>
+            <label className="mt-3 flex items-center gap-2 text-xs text-cream/70">
+              <input
+                type="checkbox"
+                checked={external}
+                onChange={(e) => {
+                  setExternal(e.target.checked);
+                  setCopied(false);
+                }}
+              />
+              Использовать внешний пульт
             </label>
-
-            <input
-              id="remote-site"
-              type="url"
-              value={site}
-              placeholder="https://ваш-пульт.netlify.app/"
-              onChange={(e) => {
-                const value = e.target.value;
-
-                setSite(value);
-                setCopied(false);
-
-                try {
-                  localStorage.setItem(
-                    'jingle.remote.site',
-                    value
-                  );
-                } catch {
-                  // Хранение адреса необязательно.
-                }
-              }}
-              className="mt-1 w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm outline-none"
-            />
+            {external && (
+              <input
+                type="url"
+                aria-label="Адрес доверенного внешнего пульта"
+                value={site}
+                placeholder="https://ваш-пульт.netlify.app/"
+                onChange={(e) => {
+                  setSite(e.target.value);
+                  setCopied(false);
+                }}
+                className="mt-2 w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm"
+              />
+            )}
 
             {link && status === 'ready' && (
 
@@ -182,7 +180,8 @@ export default function RemotePairing({
 
                   <QRCodeSVG
                     value={link}
-                    size={240}
+                    size={220}
+                    className="h-auto max-w-full"
                     level="M"
                     marginSize={3}
                     bgColor="#f5efe2"
@@ -218,7 +217,7 @@ export default function RemotePairing({
                 />
 
                 <p className="text-center text-xs text-cream/60">
-                  Сканируй только своим телефоном.
+                  Не показывай этот код гостям.
                   Любой, кому передана эта ссылка,
                   сможет управлять музыкой.
                 </p>
