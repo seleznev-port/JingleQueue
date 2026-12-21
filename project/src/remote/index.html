@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Пульт ведущего</title>
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #071911;
+      --panel: #11251c;
+      --gold: #e8bd57;
+      --cream: #f5efe2;
+      --muted: #a4b0a7;
+      --line: #ffffff17;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: radial-gradient(
+        ellipse at top,
+        #23402c,
+        var(--bg) 55%
+      );
+      color: var(--cream);
+      font: 15px system-ui, sans-serif;
+      min-height: 100dvh;
+    }
+
+    main {
+      max-width: 500px;
+      margin: auto;
+      padding: 20px 16px max(24px, env(safe-area-inset-bottom));
+    }
+
+    header, .row, .track, .controls, .song, .timing {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    header, .row, .timing {
+      justify-content: space-between;
+    }
+
+    h1 {
+      font-size: 23px;
+      margin: 0;
+    }
+
+    h2 {
+      font-size: 18px;
+      margin: 0 0 14px;
+    }
+
+    small, .muted {
+      color: var(--muted);
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 18px;
+      margin-top: 16px;
+      box-shadow: 0 14px 36px #0003;
+    }
+
+    .status {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: var(--gold);
+      text-align: center;
+    }
+
+    .status.ok {
+      color: #8ed8ac;
+    }
+
+    .track {
+      min-height: 76px;
+    }
+
+    .track img, .song img {
+      object-fit: cover;
+      border-radius: 12px;
+      background: #ffffff0b;
+      flex-shrink: 0;
+    }
+
+    .track img {
+      width: 76px;
+      height: 76px;
+    }
+
+    .song img {
+      width: 42px;
+      height: 42px;
+    }
+
+    .details {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .details strong, .details small {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .details strong {
+      margin-bottom: 4px;
+    }
+
+    .timing {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 7px 0 16px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    progress {
+      width: 100%;
+      height: 7px;
+      margin: 17px 0 0;
+      accent-color: var(--gold);
+    }
+
+    .controls {
+      justify-content: center;
+      gap: 18px;
+      margin: 12px 0 24px;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: #ffffff08;
+      color: var(--cream);
+      border-radius: 14px;
+      min-height: 44px;
+      padding: 10px 12px;
+      font: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button:disabled {
+      opacity: .35;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--gold);
+      color: #071911;
+      font-weight: 800;
+      border-color: transparent;
+    }
+
+    .controls button {
+      min-width: 94px;
+    }
+
+    .controls .primary {
+      min-width: 120px;
+      min-height: 52px;
+    }
+
+    input[type=range] {
+      width: 100%;
+      accent-color: var(--gold);
+      min-height: 35px;
+      margin: 4px 0 0;
+    }
+
+    #queue {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .song {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      gap: 8px;
+    }
+
+    .song:last-child {
+      border: 0;
+    }
+
+    .song .actions {
+      display: flex;
+      gap: 4px;
+    }
+
+    .song button {
+      padding: 6px;
+      min-width: 34px;
+      font-size: 15px;
+    }
+
+    .danger {
+      color: #ff979f;
+    }
+
+    .message {
+      min-height: 20px;
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--gold);
+    }
+
+    .warning {
+      color: #ffb5b5;
+      font-size: 13px;
+      margin: 12px 0 0;
+    }
+
+    #disconnect {
+      margin-top: 16px;
+      width: 100%;
+      color: var(--muted);
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    @media (max-width: 370px) {
+      main {
+        padding: 12px;
+      }
+
+      .panel {
+        padding: 12px;
+      }
+
+      .song img {
+        width: 32px;
+        height: 32px;
+      }
+
+      .song button {
+        min-width: 31px;
+      }
+
+      .controls {
+        gap: 7px;
+      }
+
+      .controls button, .controls .primary {
+        min-width: 0;
+        flex: 1;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Пульт ведущего</h1>
+        <small>Новый год у барашкиных</small>
+      </div>
+
+      <div class="status" id="status">
+        Нет связи
+      </div>
+    </header>
+
+    <section class="panel">
+      <h2>Сейчас играет</h2>
+
+      <div class="track">
+        <img id="art" alt="" hidden>
+
+        <div class="details">
+          <strong id="title">
+            Ожидаем подключение
+          </strong>
+
+          <small id="artist">
+            Открой пульт через QR-код ведущего
+          </small>
+        </div>
+      </div>
+
+      <progress
+        id="progress"
+        value="0"
+        max="100"
+      ></progress>
+
+      <div class="timing">
+        <span id="elapsed">0:00</span>
+        <span id="duration">—</span>
+      </div>
+
+      <div class="controls">
+        <button id="play" class="primary" disabled>
+          ▶ Играть
+        </button>
+
+        <button id="pause" disabled>
+          Ⅱ Пауза
+        </button>
+
+        <button id="skip" disabled>
+          След. ⏭
+        </button>
+      </div>
+
+      <div class="row">
+        <label for="volume">Громкость</label>
+        <strong id="volumeValue">100%</strong>
+      </div>
+
+      <input
+        id="volume"
+        type="range"
+        min="0"
+        max="100"
+        value="100"
+        step="1"
+        disabled
+      >
+
+      <p
+        id="message"
+        class="message"
+        role="status"
+        aria-live="polite"
+      ></p>
+
+      <p id="warning" class="warning" hidden></p>
+    </section>
+
+    <section class="panel">
+      <div class="row">
+        <h2>Очередь</h2>
+        <small id="count">0 песен</small>
+      </div>
+
+      <div id="queue">
+        <small>Нет песен</small>
+      </div>
+    </section>
+
+    <button id="disconnect">
+      Отключить пульт
+    </button>
+  </main>
+
+  <script
+    src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"
+    integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX"
+    crossorigin="anonymous"
+  ></script>
+
+  <script>
+    'use strict';
+
+    const $ = id => document.getElementById(id);
+
+    const ui = Object.fromEntries(
+      [
+        'status',
+        'art',
+        'title',
+        'artist',
+        'progress',
+        'elapsed',
+        'duration',
+        'play',
+        'pause',
+        'skip',
+        'volume',
+        'volumeValue',
+        'message',
+        'warning',
+        'count',
+        'queue',
+        'disconnect'
+      ].map(id => [id, $(id)])
+    );
+
+    let client;
+    let channel;
+    let subscribed = false;
+    let lastState = 0;
+    let state = null;
+    let pending = null;
+    let dragging = false;
+    let queueSignature = '';
+    let timer = null;
+
+    const sessionKey = 'jingle-remote-pairing-v1';
+
+    function configFromUrl() {
+      const p = new URLSearchParams(location.hash.slice(1));
+
+      if (p.has('session')) {
+        const config = {
+          session: p.get('session'),
+          db: p.get('db'),
+          key: p.get('key')
+        };
+
+        try {
+          sessionStorage.setItem(
+            sessionKey,
+            JSON.stringify(config)
+          );
+
+          history.replaceState(
+            null,
+            '',
+            location.pathname + location.search
+          );
+        } catch {
+          // Используем исходный URL
+        }
+
+        return config;
+      }
+
+      try {
+        return JSON.parse(
+          sessionStorage.getItem(sessionKey) || 'null'
+        );
+      } catch {
+        return null;
+      }
+    }
+
+    function isPublicKey(key) {
+      if (typeof key !== 'string') return false;
+
+      if (key.startsWith('sb_publishable_')) {
+        return true;
+      }
+
+      try {
+        return JSON.parse(
+          atob(
+            key.split('.')[1]
+              .replace(/-/g, '+')
+              .replace(/_/g, '/')
+          )
+        ).role === 'anon';
+      } catch {
+        return false;
+      }
+    }
+
+    function validConfig(c) {
+      try {
+        return (
+          c &&
+          /^[a-f0-9]{48}$/.test(c.session) &&
+          new URL(c.db).protocol === 'https:' &&
+          new URL(c.db).origin === c.db &&
+          isPublicKey(c.key)
+        );
+      } catch {
+        return false;
+      }
+    }
+
+    const config = configFromUrl();
+
+    window.addEventListener('hashchange', () => {
+      if (location.hash) location.reload();
+    });
+
+    function connected() {
+      return (
+        subscribed &&
+        !!state &&
+        Date.now() - lastState < 8000
+      );
+    }
+
+    function message(text) {
+      ui.message.textContent = text;
+    }
+
+    function clock(n) {
+      n = Math.max(0, Math.floor(Number(n) || 0));
+
+      const h = Math.floor(n / 3600);
+      const m = Math.floor(n % 3600 / 60);
+      const s = String(n % 60).padStart(2, '0');
+
+      return h
+        ? `${h}:${String(m).padStart(2, '0')}:${s}`
+        : `${m}:${s}`;
+    }
+
+    function setImage(img, url) {
+      try {
+        const u = new URL(url);
+
+        if (u.protocol !== 'https:') {
+          throw Error();
+        }
+
+        if (img.src !== u.href) img.src = u.href;
+
+        img.hidden = false;
+      } catch {
+        img.hidden = true;
+        img.removeAttribute('src');
+      }
+    }
+
+    function button(label, title, action) {
+      const b = document.createElement('button');
+
+      b.type = 'button';
+      b.textContent = label;
+      b.setAttribute('aria-label', title);
+      b.title = title;
+      b.onclick = action;
+
+      return b;
+    }
+
+    function renderQueue() {
+      const songs = state?.queue || [];
+
+      const signature =
+        JSON.stringify(songs) +
+        String(connected()) +
+        String(!!pending);
+
+      if (signature === queueSignature) return;
+
+      queueSignature = signature;
+
+      ui.count.textContent = `${songs.length} в очереди`;
+      ui.queue.replaceChildren();
+
+      if (!songs.length) {
+        const p = document.createElement('small');
+
+        p.textContent = 'Очередь пуста';
+        ui.queue.append(p);
+
+        return;
+      }
+
+      songs.forEach((song, i) => {
+        const row = document.createElement('div');
+        row.className = 'song';
+
+        const img = document.createElement('img');
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+
+        setImage(img, song.albumArt);
+
+        const info = document.createElement('div');
+        info.className = 'details';
+
+        const title = document.createElement('strong');
+        title.textContent = song.title;
+
+        const artist = document.createElement('small');
+
+        artist.textContent =
+          `${song.artist} · ${song.duration || '—'}`;
+
+        info.append(title, artist);
+
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+
+        const up = button(
+          '↑',
+          'Выше',
+          () => command('move', {
+            songId: song.id,
+            direction: -1
+          })
+        );
+
+        up.disabled =
+          !connected() ||
+          !!pending ||
+          i === 0;
+
+        const down = button(
+          '↓',
+          'Ниже',
+          () => command('move', {
+            songId: song.id,
+            direction: 1
+          })
+        );
+
+        down.disabled =
+          !connected() ||
+          !!pending ||
+          i === songs.length - 1;
+
+        const del = button(
+          '×',
+          'Удалить песню',
+          () => command('delete', {
+            songId: song.id
+          })
+        );
+
+        del.className = 'danger';
+        del.disabled = !connected() || !!pending;
+
+        actions.append(up, down, del);
+        row.append(img, info, actions);
+        ui.queue.append(row);
+      });
+    }
+
+    function render() {
+      const online = connected();
+      const current = state?.current;
+
+      ui.status.textContent = online
+        ? 'Подключён'
+        : subscribed
+          ? 'Ждём ведущего'
+          : 'Нет связи';
+
+      ui.status.classList.toggle('ok', online);
+
+      ui.title.textContent =
+        current?.title ||
+        (online ? 'Очередь пуста' : 'Ожидаем подключение');
+
+      ui.artist.textContent = current?.artist || '';
+
+      setImage(ui.art, current?.albumArt);
+
+      ui.elapsed.textContent = clock(state?.progress);
+      ui.duration.textContent = current?.duration || '—';
+
+      ui.progress.value =
+        state?.duration > 0
+          ? Math.min(
+              100,
+              (state.progress / state.duration) * 100
+            )
+          : 0;
+
+      ui.play.disabled =
+        !online ||
+        !current ||
+        !!pending ||
+        state.playing;
+
+      ui.pause.disabled =
+        !online ||
+        !current ||
+        !!pending ||
+        !state.playing;
+
+      ui.skip.disabled =
+        !online ||
+        !current ||
+        !!pending;
+
+      ui.volume.disabled = !online || !!pending;
+
+      if (
+        !dragging &&
+        pending?.action !== 'volume' &&
+        typeof state?.volume === 'number'
+      ) {
+        ui.volume.value = String(state.volume);
+        ui.volumeValue.textContent = `${state.volume}%`;
+      }
+
+      ui.warning.hidden = !state?.deleteErrors;
+
+      ui.warning.textContent = state?.deleteErrors
+        ? 'Не удалось удалить некоторые песни из базы. Проверь экран ведущего.'
+        : '';
+
+      renderQueue();
+    }
+
+    function send(event, payload) {
+      return channel.send({
+        type: 'broadcast',
+        event,
+        payload
+      });
+    }
+
+    function hello() {
+      if (subscribed) {
+        void send('hello', {}).catch(() => {});
+      }
+    }
+
+    function clearPending(text) {
+      if (!pending) return;
+
+      clearTimeout(pending.timer);
+      pending = null;
+
+      message(text);
+      hello();
+      render();
+    }
+
+    async function command(action, fields = {}) {
+      if (!connected() || pending) return;
+
+      const id = Array.from(
+        crypto.getRandomValues(new Uint8Array(12)),
+        b => b.toString(16).padStart(2, '0')
+      ).join('');
+
+      pending = {
+        id,
+        action,
+        timer: setTimeout(
+          () => clearPending(
+            'Нет подтверждения от ведущего. Проверь очередь.'
+          ),
+          5000
+        )
+      };
+
+      message('Отправка…');
+      render();
+
+      try {
+        const response = await send('command', {
+          id,
+          action,
+          ...fields
+        });
+
+        if (
+          pending?.id === id &&
+          response !== 'ok'
+        ) {
+          clearPending('Сеть не подтвердила команду');
+        }
+      } catch {
+        if (pending?.id === id) {
+          clearPending('Ошибка отправки');
+        }
+      }
+    }
+
+    ui.play.onclick = () => {
+      if (state?.current) {
+        command('play', {
+          songId: state.current.id
+        });
+      }
+    };
+
+    ui.pause.onclick = () => {
+      if (state?.current) {
+        command('pause', {
+          songId: state.current.id
+        });
+      }
+    };
+
+    ui.skip.onclick = () => {
+      if (state?.current) {
+        command('skip', {
+          songId: state.current.id
+        });
+      }
+    };
+
+    ui.volume.oninput = () => {
+      dragging = true;
+      ui.volumeValue.textContent = `${ui.volume.value}%`;
+    };
+
+    ui.volume.onchange = () => {
+      dragging = false;
+
+      command('volume', {
+        value: Number(ui.volume.value)
+      });
+    };
+
+    ui.volume.onblur = () => {
+      dragging = false;
+    };
+
+    ui.disconnect.onclick = () => {
+      subscribed = false;
+      lastState = 0;
+      state = null;
+
+      if (timer) clearInterval(timer);
+
+      if (pending) {
+        clearTimeout(pending.timer);
+        pending = null;
+      }
+
+      if (client && channel) {
+        void client.removeChannel(channel);
+      }
+
+      try {
+        sessionStorage.removeItem(sessionKey);
+
+        history.replaceState(
+          null,
+          '',
+          location.pathname + location.search
+        );
+      } catch {
+        // Необязательная очистка
+      }
+
+      message('Пульт отключён. Отсканируй новый QR-код.');
+      render();
+    };
+
+    if (!validConfig(config)) {
+      message(
+        'Открой страницу по QR-коду из интерфейса ведущего.'
+      );
+    } else if (!window.supabase?.createClient) {
+      message(
+        'Не удалось загрузить библиотеку подключения. Обнови страницу.'
+      );
+    } else {
+      try {
+        client = window.supabase.createClient(
+          config.db,
+          config.key,
+          {
+            auth: {
+              persistSession: false,
+              autoRefreshToken: false,
+              detectSessionInUrl: false
+            }
+          }
+        );
+
+        channel = client.channel(
+          `jingle-remote-v1-${config.session}`,
+          {
+            config: {
+              broadcast: {
+                ack: true,
+                self: false
+              }
+            }
+          }
+        );
+
+        channel.on(
+          'broadcast',
+          { event: 'state' },
+          ({ payload }) => {
+            if (
+              !subscribed ||
+              !payload ||
+              !Array.isArray(payload.queue)
+            ) return;
+
+            state = payload;
+            lastState = Date.now();
+
+            render();
+          }
+        );
+
+        channel.on(
+          'broadcast',
+          { event: 'result' },
+          ({ payload }) => {
+            if (
+              pending &&
+              payload?.id === pending.id
+            ) {
+              clearPending(
+                payload.ok
+                  ? 'Команда выполнена'
+                  : String(payload.message || 'Ошибка')
+              );
+            }
+          }
+        );
+
+        channel.subscribe(status => {
+          subscribed = status === 'SUBSCRIBED';
+
+          if (subscribed) {
+            hello();
+          } else {
+            lastState = 0;
+
+            message(
+              'Соединение потеряно, ожидаем восстановления…'
+            );
+          }
+
+          render();
+        });
+
+        timer = setInterval(() => {
+          hello();
+          render();
+        }, 2000);
+
+        document.addEventListener(
+          'visibilitychange',
+          () => {
+            if (document.visibilityState === 'visible') {
+              hello();
+              render();
+            }
+          }
+        );
+      } catch {
+        message('Не удалось подключиться к Supabase.');
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>
