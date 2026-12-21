@@ -1,3 +1,4 @@
+import SearchUsage from '../components/party/SearchUsage';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import {
@@ -488,6 +489,7 @@ export default function PartyPage() {
 
           </div>
 
+          <SearchUsage />
           {/* Ошибка очереди */}
 
           {queueError && (

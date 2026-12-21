@@ -26,3 +26,20 @@ test('YouTube validation, embedding filter, details and quota', async t => {
     assert.deepEqual(await (await call(query)).json(),{items:[]});
   assert.equal((await call('q=limit')).status,429);
 });
+
+test('search returns up to 30 videos and separates CDN keys for 24 hours', async t => {
+  process.env.YOUTUBE_API_KEY = 'fake-key';
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(new URL(url).searchParams.get('maxResults'), '30');
+    return Response.json({items: []});
+  });
+  const result = await youtube(new Request('https://example.test/?q=abba'));
+  assert.equal(result.headers.get('Netlify-Vary'), 'query=q|id');
+  assert.match(result.headers.get('Netlify-CDN-Cache-Control'), /durable, max-age=86400/);
+});
+
+test('usage day follows Pacific midnight', async () => {
+  const {quotaDay} = await import('../netlify/functions/usage.mjs');
+  assert.equal(quotaDay(new Date('2026-12-31T07:59:59Z')), '2026-12-30');
+  assert.equal(quotaDay(new Date('2026-12-31T08:00:00Z')), '2026-12-31');
+});

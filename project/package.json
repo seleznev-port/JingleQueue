@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.15",
     "@supabase/supabase-js": "^2.57.4",
     "lucide-react": "^0.446.0",
     "qrcode.react": "^4.2.0",

@@ -1,19 +1,22 @@
 """Run against Vite preview with dummy Supabase credentials only."""
 from playwright.sync_api import sync_playwright
 from urllib.parse import urlparse,parse_qs
-base='http://localhost:4173'
+base=__import__('os').getenv('TEST_URL','http://localhost:4173')
 rows=[]
 errors=[]
+queries=[]
 def route(r):
     req=r.request
     url=urlparse(req.url)
     q=parse_qs(url.query)
     headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,DELETE,OPTIONS'}
     if req.method=='OPTIONS':return r.fulfill(headers=headers,status=204)
+    if url.path.endswith('/usage'):return r.fulfill(json={'count':7})
     if url.path.endswith('/host'):return r.fulfill(status=204 if req.post_data=='12345' else 403)
     if url.path.endswith('/youtube'):
-        if q.get('q')==['limit']:return r.fulfill(status=429,json={})
-        name=q.get('q',['One'])[0]
+        if 'q' in q:queries.append(q['q'][0])
+        if q.get('q')==['abba dancing queen']:return r.fulfill(status=429,json={})
+        name=q.get('q',['One'])[0].title()
         vid='aaaaaaaaaaa' if name=='One' else 'bbbbbbbbbbb'
         if 'id' in q:return r.fulfill(json={'items':[]})
         return r.fulfill(json={'items':[{'id':{'videoId':vid},'snippet':{'title':name,'channelTitle':'Test'}}]})
@@ -59,10 +62,22 @@ with sync_playwright() as pw:
     h.get_by_text('Join the queue',exact=True).first.wait_for()
     print('routes and gates')
     search=g.get_by_label('Search songs')
-    search.fill('limit')
+    h.get_by_text('Запросы к поиску YouTube за день · 7',exact=True).wait_for()
+    search.fill('  ABBA   Dancing Queen  ')
+    song=g.get_by_label('Add Dancing Queen to queue',exact=True)
+    song.wait_for()
+    g.wait_for_timeout(800)
+    assert not queries
+    assert g.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    search.press('Enter')
     g.get_by_text('Достигнут лимит',exact=False).wait_for()
+    assert queries==['abba dancing queen']
+    song.wait_for()
+    print('local filtering, quota fallback, counter')
     for title in ['One','Two']:
         search.fill(title)
+        if title=='One':g.get_by_role('button',name='YouTube',exact=True).tap()
+        else:search.press('Enter')
         g.get_by_label('Add '+title+' to queue').tap()
         g.wait_for_function("document.querySelector('[aria-label=\"Search songs\"]').value===''")
     h.wait_for_function("window.vid==='aaaaaaaaaaa'")
@@ -91,5 +106,9 @@ with sync_playwright() as pw:
     h.get_by_label('Следующая песня').click()
     h.wait_for_timeout(500)
     assert not rows and not errors,(rows,errors)
+    search.fill('ABBA Dancing Queen')
+    song.tap()
+    h.wait_for_function("window.vid==='xFrGuyw1V8s'")
+    assert queries==['abba dancing queen','one','two']
     print('error recovery, auto advance, reload, autoplay block and delete')
     b.close()

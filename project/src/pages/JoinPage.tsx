@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   Search,
   Youtube,
-  Sparkles,
   Users,
   Plus,
   Pencil,
@@ -17,15 +16,9 @@ import Snowfall from '../components/Snowfall';
 import ChristmasLights from '../components/ChristmasLights';
 import Logo from '../components/Logo';
 
-import {
-  SongRow,
-  PlaylistPreview,
-} from '../components/guest/SongRow';
+import { SongRow, PlaylistPreview } from '../components/guest/SongRow';
 
-import {
-  looksLikeYoutubeUrl,
-  Song,
-} from '../data/songs';
+import { looksLikeYoutubeUrl, Song } from '../data/songs';
 
 import { searchYouTube } from '../lib/youtube';
 import { formatDuration } from '../lib/duration';
@@ -38,17 +31,31 @@ import {
 
 import { usePartyQueue } from '../hooks/usePartyQueue';
 
-import {
-  getNickname,
-  saveNickname,
-} from '../lib/nickname';
+import { getNickname, saveNickname } from '../lib/nickname';
 
 import NicknameGate from '../components/NicknameGate';
 
+import catalog from '../data/catalog.json';
+
+const normalize = (value: string) =>
+  value.trim().toLowerCase().replace(/\s+/g, ' ');
+const indexText = (value: string) =>
+  normalize(value)
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+const tracks = catalog.map(([id, title, artist]) => ({
+  id,
+  youtubeId: id,
+  title,
+  artist,
+  duration: '—',
+  addedBy: '',
+  albumArt: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
+  index: indexText(artist + ' ' + title),
+}));
+
 export default function JoinPage() {
-  const [nickname, setNickname] = useState<string | null>(
-    () => getNickname()
-  );
+  const [nickname, setNickname] = useState<string | null>(() => getNickname());
 
   const [query, setQuery] = useState('');
 
@@ -56,89 +63,83 @@ export default function JoinPage() {
 
   const [searchLoading, setSearchLoading] = useState(false);
 
-  const [searchError, setSearchError] = useState<string | null>(
-    null
-  );
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const [youtubeUrl, setYoutubeUrl] = useState('');
 
-  const [urlNotice, setUrlNotice] = useState<string | null>(
-    null
-  );
+  const [urlNotice, setUrlNotice] = useState<string | null>(null);
 
-  const [addingIds, setAddingIds] = useState<Set<string>>(
-    new Set()
-  );
+  const [addingIds, setAddingIds] = useState<Set<string>>(new Set());
 
   const [toast, setToast] = useState<string | null>(null);
 
-  const {
-    queue: dbQueue,
-    loading,
-    error,
-    refresh,
-  } = usePartyQueue();
+  const { queue: dbQueue, loading, error, refresh } = usePartyQueue();
 
-  useEffect(() => {
-    const q = query.trim();
+  const [expanded, setExpanded] = useState(false);
+  const [limit, setLimit] = useState(10);
+  const [submitted, setSubmitted] = useState('');
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const term = normalize(query);
+  const matches = useMemo(() => {
+    const words = term.split(' ').map(indexText).filter(Boolean);
+    return tracks.filter((song) =>
+      words.every((word) => song.index.includes(word))
+    );
+  }, [term]);
 
-    if (!q) {
-      setResults([]);
-      setSearchLoading(false);
-      setSearchError(null);
+  function editQuery(value: string) {
+    setQuery(value);
+    if (normalize(value) === term) return;
+    pending.current?.abort();
+    pending.current = null;
+    setResults([]);
+    setSearchError(null);
+    setSearchLoading(false);
+    setSubmitted('');
+    setExpanded(false);
+    setLimit(10);
+  }
+
+  async function submitSearch(event: React.FormEvent) {
+    event.preventDefault();
+    if (!term || pending.current || (submitted === term && !searchError))
       return;
-    }
-
-    let cancelled = false;
     const controller = new AbortController();
-
-    const timer = window.setTimeout(async () => {
-      setSearchLoading(true);
-      setSearchError(null);
-
-      try {
-        const videos = await searchYouTube(q, controller.signal);
-
-        if (!cancelled) {
-          setResults(
-            videos.map((video) => ({
-              id: video.id,
-              youtubeId: video.id,
-              title: video.title,
-              artist: video.artist,
-              duration: video.isLive
-                ? 'LIVE'
-                : formatDuration(video.durationSeconds),
-              durationSeconds: video.durationSeconds,
-              isLive: video.isLive,
-              albumArt: video.thumbnailUrl,
-              addedBy: '',
-            }))
-          );
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setResults([]);
-
-          setSearchError(
-            error instanceof Error
-              ? error.message
-              : 'YouTube search failed.'
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setSearchLoading(false);
-        }
+    pending.current = controller;
+    setSubmitted(term);
+    setSearchLoading(true);
+    setSearchError(null);
+    try {
+      const videos = await searchYouTube(term, controller.signal);
+      if (controller.signal.aborted) return;
+      setResults(
+        videos.map((video) => ({
+          id: video.id,
+          youtubeId: video.id,
+          title: video.title,
+          artist: video.artist,
+          duration: video.isLive
+            ? 'LIVE'
+            : formatDuration(video.durationSeconds),
+          durationSeconds: video.durationSeconds,
+          isLive: video.isLive,
+          albumArt: video.thumbnailUrl,
+          addedBy: '',
+        }))
+      );
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setSearchError(
+          error instanceof Error ? error.message : 'Поиск недоступен.'
+        );
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setSearchLoading(false);
       }
-    }, 450);
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [query]);
+    }
+  }
 
   const playlist = dbQueue;
 
@@ -156,9 +157,7 @@ export default function JoinPage() {
   }) => {
     if (addingIds.has(song.youtubeId)) return;
 
-    setAddingIds((prev) =>
-      new Set(prev).add(song.youtubeId)
-    );
+    setAddingIds((prev) => new Set(prev).add(song.youtubeId));
 
     try {
       await addSongToQueue({
@@ -166,11 +165,9 @@ export default function JoinPage() {
         addedBy: nickname ?? 'Гость',
       });
 
-      showToast(
-        `"${song.title}" added to the party queue!`
-      );
+      showToast(`"${song.title}" added to the party queue!`);
 
-      setQuery('');
+      editQuery('');
       setResults([]);
       setSearchError(null);
 
@@ -180,9 +177,7 @@ export default function JoinPage() {
         showToast('This song is already in the queue.');
       } else {
         showToast(
-          e instanceof Error
-            ? e.message
-            : 'The song could not be added.'
+          e instanceof Error ? e.message : 'The song could not be added.'
         );
       }
     } finally {
@@ -212,9 +207,7 @@ export default function JoinPage() {
     const youtubeId = extractYoutubeId(url);
 
     if (!youtubeId) {
-      setUrlNotice(
-        'Could not read a YouTube video id from that link.'
-      );
+      setUrlNotice('Could not read a YouTube video id from that link.');
 
       return;
     }
@@ -231,14 +224,35 @@ export default function JoinPage() {
   };
 
   const queuedYoutubeIds = useMemo(
-    () =>
-      new Set(
-        playlist
-          .map((s) => s.youtubeId)
-          .filter(Boolean)
-      ),
+    () => new Set(playlist.map((s) => s.youtubeId).filter(Boolean)),
     [playlist]
   );
+
+  function renderSongs(songs: Song[]) {
+    return (
+      <div className="space-y-1">
+        {songs.map((song: Song) => {
+          const youtubeId = song.youtubeId || song.id;
+
+          return (
+            <SongRow
+              key={song.id}
+              song={song}
+              onAdd={(s) =>
+                addSong({
+                  youtubeId,
+                  title: s.title,
+                  artist: s.artist,
+                  thumbnailUrl: s.albumArt,
+                })
+              }
+              added={queuedYoutubeIds.has(youtubeId)}
+            />
+          );
+        })}
+      </div>
+    );
+  }
 
   if (!nickname) {
     return (
@@ -248,9 +262,7 @@ export default function JoinPage() {
         <ChristmasLights />
 
         <NicknameGate
-          onConfirmed={(name) =>
-            setNickname(saveNickname(name) ? name : null)
-          }
+          onConfirmed={(name) => setNickname(saveNickname(name) ? name : null)}
         />
       </div>
     );
@@ -290,19 +302,16 @@ export default function JoinPage() {
         <section className="animate-fade-up mb-7 text-center">
           <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-wine-700/50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-300 ring-1 ring-wine-500/40">
             <PartyPopper className="h-3 w-3" />
-
             You're in
           </p>
 
           <h1 className="font-display text-3xl font-bold leading-tight sm:text-4xl">
-            Welcome to the{' '}
-
-            <span className="gold-text">party!</span>
+            Welcome to the <span className="gold-text">party!</span>
           </h1>
 
           <p className="mt-2 text-sm text-cream/60">
-            Search for a holiday hit or paste a YouTube link —
-            the host's speakers will do the rest.
+            Search for a holiday hit or paste a YouTube link — the host's
+            speakers will do the rest.
           </p>
         </section>
 
@@ -312,34 +321,34 @@ export default function JoinPage() {
           className="glass-strong animate-fade-up rounded-3xl p-4"
           style={{ animationDelay: '80ms' }}
         >
-          <label className="relative block">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-cream/40" />
-
+          <form onSubmit={submitSearch} className="flex items-center gap-2">
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search songs or artists…"
-              className="w-full rounded-full border border-white/15 bg-white/[0.07] py-3 pl-11 pr-4 text-sm text-cream placeholder:text-cream/40 outline-none transition focus:border-gold-400/60 focus:bg-white/10 focus:ring-2 focus:ring-gold-400/30"
+              onChange={(e) => editQuery(e.target.value)}
+              placeholder="Песня или артист"
+              maxLength={160}
+              className="min-w-0 flex-1 rounded-full border border-white/15 bg-white/[0.07] px-4 py-3 text-sm text-cream outline-none focus:border-gold-400"
               type="search"
+              enterKeyHint="search"
               aria-label="Search songs"
             />
-
-            {query && (
-              <button
-                onClick={() => setQuery('')}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-cream/50 hover:text-cream"
-              >
-                Clear
-              </button>
-            )}
-          </label>
+            <button
+              type="submit"
+              disabled={
+                !term || searchLoading || (submitted === term && !searchError)
+              }
+              className="flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-gold-400 to-gold-600 px-3 py-3 text-xs font-semibold text-forest-950 disabled:opacity-50"
+            >
+              <Search className="h-4 w-4" /> YouTube
+            </button>
+          </form>
+          <p className="mt-2 px-1 text-xs text-cream/70">
+            Каталог ищет сразу. Для поиска на YouTube нажмите кнопку или Enter.
+          </p>
 
           {/* YouTube URL add */}
 
-          <form
-            onSubmit={handleYoutubeSubmit}
-            className="mt-3"
-          >
+          <form onSubmit={handleYoutubeSubmit} className="mt-3">
             <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-black/20 p-2">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-500/15 ring-1 ring-red-500/30">
                 <Youtube className="h-4 w-4 text-red-400" />
@@ -361,65 +370,64 @@ export default function JoinPage() {
                 className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-gold-400 to-gold-600 px-3 text-xs font-semibold text-forest-950 transition hover:brightness-110 active:scale-95"
               >
                 <Plus className="h-3.5 w-3.5" />
-
                 Add
               </button>
             </div>
 
             {urlNotice && (
-              <p className="mt-2 px-1 text-xs text-wine-500">
-                {urlNotice}
-              </p>
+              <p className="mt-2 px-1 text-xs text-wine-500">{urlNotice}</p>
             )}
           </form>
 
           {/* Results */}
 
           <div className="mt-4">
-            {!query.trim() ? (
-              <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/15 px-4 py-8 text-center">
-                <Sparkles className="h-7 w-7 text-gold-400/70" />
-
-                <p className="text-sm text-cream/60">
-                  Start typing to search YouTube.
-                </p>
-              </div>
-            ) : searchLoading ? (
-              <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-cream/60">
-                <Loader2 className="h-5 w-5 animate-spin text-gold-400" />
-
-                Searching YouTube...
-              </div>
-            ) : searchError ? (
-              <p className="px-3 py-6 text-center text-sm text-wine-500">
-                {searchError}
+            {searchLoading && (
+              <p role="status" className="flex items-center gap-2 py-3 text-sm">
+                <Loader2 className="h-4 w-4 animate-spin" /> Ищем на YouTube…
               </p>
-            ) : results.length === 0 ? (
-              <p className="px-3 py-6 text-center text-sm text-cream/60">
-                No videos found. Try another search.
+            )}
+            {searchError && (
+              <p role="alert" className="py-3 text-sm text-gold-300">
+                {searchError} Можно выбрать трек в каталоге или вставить ссылку
+                выше.
               </p>
-            ) : (
-              <div className="space-y-1">
-                {results.map((song: Song) => {
-                  const youtubeId = song.youtubeId || song.id;
-
-                  return (
-                    <SongRow
-                      key={song.id}
-                      song={song}
-                      onAdd={(s) =>
-                        addSong({
-                          youtubeId,
-                          title: s.title,
-                          artist: s.artist,
-                          thumbnailUrl: s.albumArt,
-                        })
-                      }
-                      added={queuedYoutubeIds.has(youtubeId)}
-                    />
-                  );
-                })}
-              </div>
+            )}
+            {submitted && !searchLoading && !searchError && !results.length && (
+              <p className="py-3 text-sm">YouTube ничего не нашёл.</p>
+            )}
+            {results.length > 0 && (
+              <p className="mb-2 text-sm text-gold-300">
+                YouTube · {results.length}
+              </p>
+            )}
+            {results.length > 0 && renderSongs(results)}
+            <button
+              type="button"
+              className="w-full rounded-xl bg-white/5 px-3 py-3 text-left text-sm text-gold-300"
+              aria-expanded={expanded || (!!term && !results.length)}
+              onClick={() => {
+                setExpanded(!expanded);
+                setLimit(10);
+              }}
+              disabled={!!term && !results.length}
+            >
+              {term ? 'В каталоге' : 'Каталог песен'} · {matches.length}{' '}
+              {term && !results.length ? '' : expanded ? '−' : '+'}
+            </button>
+            {(expanded || (!!term && !results.length)) && (
+              <>
+                {renderSongs(matches.slice(0, limit))}
+                {matches.length > limit && (
+                  <button
+                    type="button"
+                    className="w-full py-3 text-sm text-gold-300"
+                    onClick={() => setLimit((n) => n + 20)}
+                  >
+                    Показать ещё
+                  </button>
+                )}
+              </>
             )}
           </div>
         </section>
@@ -428,16 +436,13 @@ export default function JoinPage() {
           {loading ? (
             <div className="glass animate-fade-up flex items-center justify-center gap-2 rounded-3xl p-8 text-sm text-cream/60">
               <Loader2 className="h-4 w-4 animate-spin text-gold-400" />
-
               Loading the party queue…
             </div>
           ) : error ? (
             <div className="glass animate-fade-up flex flex-col items-center gap-2 rounded-3xl p-6 text-center">
               <CircleAlert className="h-6 w-6 text-wine-500" />
 
-              <p className="text-sm text-cream/80">
-                {error}
-              </p>
+              <p className="text-sm text-cream/80">{error}</p>
 
               <button
                 onClick={() => refresh()}
@@ -452,9 +457,8 @@ export default function JoinPage() {
         </div>
 
         <p className="mt-8 flex items-center justify-center gap-2 text-center text-[11px] text-cream/40">
-          <Music4 className="h-3.5 w-3.5" />
-
-          1 песня — 1 шотик) · Новый год у барашкиных
+          <Music4 className="h-3.5 w-3.5" />1 песня — 1 шотик) · Новый год у
+          барашкиных
         </p>
       </div>
 
@@ -467,9 +471,7 @@ export default function JoinPage() {
               <Music4 className="h-4 w-4 text-gold-300" />
             </span>
 
-            <p className="text-sm font-medium text-cream">
-              {toast}
-            </p>
+            <p className="text-sm font-medium text-cream">{toast}</p>
           </div>
         </div>
       )}
