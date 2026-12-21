@@ -90,13 +90,14 @@ export default function JoinPage() {
     }
 
     let cancelled = false;
+    const controller = new AbortController();
 
     const timer = window.setTimeout(async () => {
       setSearchLoading(true);
       setSearchError(null);
 
       try {
-        const videos = await searchYouTube(q);
+        const videos = await searchYouTube(q, controller.signal);
 
         if (!cancelled) {
           setResults(
@@ -134,11 +135,12 @@ export default function JoinPage() {
 
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [query]);
 
-  const playlist = useMemo(() => dbQueue, [dbQueue]);
+  const playlist = dbQueue;
 
   const showToast = (msg: string) => {
     setToast(msg);

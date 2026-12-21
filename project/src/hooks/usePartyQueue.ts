@@ -116,7 +116,7 @@ export function usePartyQueue(): UsePartyQueueResult {
     // Независимое обновление очереди каждые 3 секунды.
 
     const interval = window.setInterval(() => {
-      if (!refreshPromiseRef.current) {
+      if (navigator.onLine && !document.hidden && !refreshPromiseRef.current) {
         void refresh();
       }
     }, POLL_INTERVAL);

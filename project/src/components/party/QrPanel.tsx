@@ -1,7 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { QrCode as QrIcon } from 'lucide-react';
 
-const JOIN_URL = 'https://jinglequeue-christma-ionf.bolt.host/join';
+const JOIN_URL = new URL('/join', window.location.origin).href;
 
 export default function QrPanel() {
   return (

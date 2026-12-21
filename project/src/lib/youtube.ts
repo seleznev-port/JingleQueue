@@ -57,7 +57,7 @@ const EMPTY_CACHE_MS = 60 * 1000;
 async function fetchDetailsBatch(
   ids: string[]
 ): Promise<void> {
-  const key = import.meta.env.VITE_YOUTUBE_API_KEY;
+
 
   const found = new Map<string, YouTubeResult>();
 
@@ -69,16 +69,9 @@ async function fetchDetailsBatch(
   );
 
   try {
-    if (!key) return;
-
-    const params = new URLSearchParams({
-      part: 'snippet,contentDetails',
-      id: ids.join(','),
-      key,
-    });
-
+    const params = new URLSearchParams({ id: ids.join(',') });
     const response = await fetch(
-      `https://www.googleapis.com/youtube/v3/videos?${params}`,
+      `/.netlify/functions/youtube?${params}`,
       { signal: controller.signal }
     );
 
@@ -179,33 +172,20 @@ export async function getYouTubeVideoDetails(
 }
 
 export async function searchYouTube(
-  query: string
+  query: string,
+  signal: AbortSignal
 ): Promise<YouTubeResult[]> {
-  const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY;
-
-  if (!apiKey) {
-    throw new Error('YouTube API key is missing.');
-  }
-
-  const params = new URLSearchParams({
-    part: 'snippet',
-    type: 'video',
-    maxResults: '10',
-    q: query,
-    key: apiKey,
-  });
-
+  const params = new URLSearchParams({ q: query });
   const response = await fetch(
-    `https://www.googleapis.com/youtube/v3/search?${params}`
-  );
-
+    `/.netlify/functions/youtube?${params}`, { signal }
+  ).catch(() => {
+    throw new Error('Нет ответа от поиска. Проверьте соединение и повторите запрос.');
+  });
+  if (response.status === 429) throw new Error('Достигнут лимит запросов YouTube. Попробуйте позже.');
+  if (response.status === 403 || response.status === 503)
+    throw new Error('Поиск недоступен. Проверьте настройки YouTube API.');
+  if (!response.ok) throw new Error('Ошибка поиска YouTube. Повторите запрос.');
   const data: SearchResponse = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      data.error?.message || 'YouTube search failed.'
-    );
-  }
 
   const results: YouTubeResult[] = [];
 

@@ -173,7 +173,7 @@ export default function YouTubePlayer(props: YouTubePlayerProps) {
               handledRef.current
             ) return;
 
-            handledRef.current = true;
+            handledRef.current = navigator.onLine && [2, 100, 101, 150].includes(data);
             callbacksRef.current.onError?.(data);
           },
           onAutoplayBlocked: () => {
@@ -184,6 +184,10 @@ export default function YouTubePlayer(props: YouTubePlayerProps) {
       });
     };
 
+    const reportFailure = () => {
+      if (!cancelled && !readyRef.current) callbacksRef.current.onError?.(-1);
+    };
+    const timeout = window.setTimeout(reportFailure, 15000);
     const previousCallback = window.onYouTubeIframeAPIReady;
     const readyCallback = () => {
       previousCallback?.();
@@ -202,12 +206,18 @@ export default function YouTubePlayer(props: YouTubePlayerProps) {
       ) {
         const script = document.createElement('script');
         script.src = 'https://www.youtube.com/iframe_api';
+        script.onerror = () => {
+          script.remove();
+          window.clearTimeout(timeout);
+          reportFailure();
+        };
         document.head.appendChild(script);
       }
     }
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
       readyRef.current = false;
 
       if (window.onYouTubeIframeAPIReady === readyCallback) {

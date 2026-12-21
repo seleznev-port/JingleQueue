@@ -266,7 +266,7 @@ export default function PartyPage() {
         return;
       }
 
-      if ([2, 5, 100, 101, 150].includes(code)) {
+      if (navigator.onLine && [2, 100, 101, 150].includes(code)) {
         setQueueError(
           `YouTube не смог воспроизвести "${song.title}" (код ${code}). Пропускаю песню.`
         );
@@ -276,7 +276,9 @@ export default function PartyPage() {
         setIsPlaying(false);
 
         setQueueError(
-          `Ошибка YouTube: код ${code}. Песня не пропущена автоматически.`
+          code === 153
+            ? 'YouTube 153. Проверьте передачу Referer и настройки браузера.'
+            : `Ошибка YouTube (${code}). Проверьте сеть и обновите страницу. Песня сохранена.`
         );
       }
     },

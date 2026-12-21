@@ -1,18 +1,20 @@
-const PIN_STORAGE_KEY = 'jinglequeue.host.pin';
-const HOST_PIN = '31415';
+// Display gate only. Database permissions are enforced independently by Supabase.
+const key = 'jinglequeue.host.open';
 
 export function isHostUnlocked(): boolean {
-  return sessionStorage.getItem(PIN_STORAGE_KEY) === HOST_PIN;
+  return sessionStorage.getItem(key) === 'yes';
 }
 
-export function unlockHost(pin: string): boolean {
-  if (pin.trim() === HOST_PIN) {
-    sessionStorage.setItem(PIN_STORAGE_KEY, HOST_PIN);
-    return true;
-  }
-  return false;
+export async function unlockHost(pin: string): Promise<boolean> {
+  const response = await fetch('/.netlify/functions/host', {
+    method: 'POST', body: pin.trim(), signal: AbortSignal.timeout(10000)
+  });
+  if (response.status === 403) return false;
+  if (response.status !== 204) throw new Error('Host check unavailable');
+  sessionStorage.setItem(key, 'yes');
+  return true;
 }
 
 export function lockHost(): void {
-  sessionStorage.removeItem(PIN_STORAGE_KEY);
+  sessionStorage.removeItem(key);
 }

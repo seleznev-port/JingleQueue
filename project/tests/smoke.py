@@ -1,0 +1,95 @@
+"""Run against Vite preview with dummy Supabase credentials only."""
+from playwright.sync_api import sync_playwright
+from urllib.parse import urlparse,parse_qs
+base='http://localhost:4173'
+rows=[]
+errors=[]
+def route(r):
+    req=r.request
+    url=urlparse(req.url)
+    q=parse_qs(url.query)
+    headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,DELETE,OPTIONS'}
+    if req.method=='OPTIONS':return r.fulfill(headers=headers,status=204)
+    if url.path.endswith('/host'):return r.fulfill(status=204 if req.post_data=='12345' else 403)
+    if url.path.endswith('/youtube'):
+        if q.get('q')==['limit']:return r.fulfill(status=429,json={})
+        name=q.get('q',['One'])[0]
+        vid='aaaaaaaaaaa' if name=='One' else 'bbbbbbbbbbb'
+        if 'id' in q:return r.fulfill(json={'items':[]})
+        return r.fulfill(json={'items':[{'id':{'videoId':vid},'snippet':{'title':name,'channelTitle':'Test'}}]})
+    if url.path.endswith('/songs'):
+        result=list(rows)
+        if req.method=='POST':
+            result=dict(req.post_data_json,id=str(len(rows)+1))
+            rows.append(result)
+        elif req.method=='DELETE':
+            result=next(x for x in rows if x['id']==q['id'][0][3:])
+            rows.remove(result)
+        elif 'youtube_id' in q:result=[]
+        elif 'limit' in q:result=rows[-1:]
+        return r.fulfill(headers=headers,json=result)
+    if url.path=='/iframe_api':
+        return r.fulfill(content_type='application/javascript',body="""window.YT={PlayerState:{PLAYING:1,PAUSED:2,ENDED:0},Player:class {
+        constructor(el,o){window.ev=o.events;window.vid=o.videoId;setTimeout(ev.onReady,0)}
+        playVideo(){ev.onStateChange({data:1})} pauseVideo(){} getPlayerState(){return -1}
+        loadVideoById(id){window.vid=id;this.playVideo()} cueVideoById(id){window.vid=id}
+        getCurrentTime(){return 2} destroy(){} }};
+        window.onYouTubeIframeAPIReady()""")
+    if req.url.startswith(base+'/'):return r.continue_()
+    r.abort()
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+    g=b.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+    h=b.new_page()
+    for page in [g,h]:
+        page.route('**/*',route)
+        page.route_web_socket('**/*',lambda ws:None)
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.set_default_timeout(8000)
+    g.goto(base)
+    g.wait_for_url('**/join')
+    g.reload()
+    n=g.get_by_label('Никнейм')
+    n.fill('Guest')
+    n.press('Enter')
+    h.goto(base+'/party')
+    pin=h.get_by_label('Host PIN')
+    pin.fill('12345')
+    pin.press('Enter')
+    h.get_by_text('Join the queue',exact=True).first.wait_for()
+    print('routes and gates')
+    search=g.get_by_label('Search songs')
+    search.fill('limit')
+    g.get_by_text('Достигнут лимит',exact=False).wait_for()
+    for title in ['One','Two']:
+        search.fill(title)
+        g.get_by_label('Add '+title+' to queue').tap()
+        g.wait_for_function("document.querySelector('[aria-label=\"Search songs\"]').value===''")
+    h.wait_for_function("window.vid==='aaaaaaaaaaa'")
+    assert len(rows)==2
+    print('mobile search, quota, insert and host poll')
+    h.evaluate('ev.onError({data:5})')
+    h.get_by_label('Воспроизвести',exact=True).click()
+    assert len(rows)==2
+    h.evaluate('ev.onStateChange({data:0})')
+    h.wait_for_function("window.vid==='bbbbbbbbbbb'")
+    h.wait_for_timeout(300)
+    assert len(rows)==1
+    h.context.set_offline(True)
+    h.wait_for_function('!navigator.onLine')
+    h.evaluate('ev.onError({data:100})')
+    h.wait_for_timeout(300)
+    assert len(rows)==1
+    rows[0]['title']='Recovered'
+    h.context.set_offline(False)
+    h.get_by_text('Recovered',exact=True).first.wait_for()
+    print('offline retention and online refresh')
+    h.reload()
+    h.wait_for_function("window.vid==='bbbbbbbbbbb'")
+    h.evaluate('ev.onAutoplayBlocked()')
+    h.get_by_label('Воспроизвести',exact=True).click()
+    h.get_by_label('Следующая песня').click()
+    h.wait_for_timeout(500)
+    assert not rows and not errors,(rows,errors)
+    print('error recovery, auto advance, reload, autoplay block and delete')
+    b.close()

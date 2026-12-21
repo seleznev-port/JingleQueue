@@ -14,18 +14,21 @@ export default function PinGate({ onSuccess }: PinGateProps) {
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setChecking(true);
-    window.setTimeout(() => {
-      if (unlockHost(pin)) {
+    try {
+      if (await unlockHost(pin)) {
         onSuccess();
       } else {
         setError('Wrong PIN. Please try again.');
         setPin('');
       }
+    } catch {
+      setError('Проверка PIN недоступна. Повторите через минуту.');
+    } finally {
       setChecking(false);
-    }, 350);
+    }
   };
 
   return (
