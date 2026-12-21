@@ -35,6 +35,7 @@ import { getNickname, saveNickname } from '../lib/nickname';
 
 import NicknameGate from '../components/NicknameGate';
 
+import catalogAliases from '../data/catalogAliases.json';
 import catalog from '../data/catalog.json';
 
 const normalize = (value: string) =>
@@ -43,15 +44,22 @@ const indexText = (value: string) =>
   normalize(value)
     .replace(/ё/g, 'е')
     .replace(/[^\p{L}\p{N}]+/gu, '');
-const tracks = catalog.map(([id, title, artist]) => ({
+const aliases: Record<string, string> = catalogAliases;
+const collections = ['Новый год', 'Поп и рэп'];
+const artists = Object.keys(aliases)
+  .filter((name) => !collections.includes(name))
+  .sort((a, b) => a.localeCompare(b, 'ru'));
+const tracks = catalog.map(({ id, title, artist, groups, seconds }) => ({
+  groups,
   id,
   youtubeId: id,
   title,
   artist,
-  duration: '—',
+  duration: formatDuration(seconds),
+  durationSeconds: seconds,
   addedBy: '',
   albumArt: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
-  index: indexText(artist + ' ' + title),
+  index: [artist, title, ...groups, ...groups.map((g) => aliases[g])].map(indexText).join(' '),
 }));
 
 export default function JoinPage() {
@@ -76,19 +84,22 @@ export default function JoinPage() {
   const { queue: dbQueue, loading, error, refresh } = usePartyQueue();
 
   const [expanded, setExpanded] = useState(false);
+  const [group, setGroup] = useState('');
   const [limit, setLimit] = useState(10);
   const [submitted, setSubmitted] = useState('');
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const term = normalize(query);
   const matches = useMemo(() => {
+    if (!term) return group ? tracks.filter((song) => song.groups.includes(group)) : tracks;
     const words = term.split(' ').map(indexText).filter(Boolean);
     return tracks.filter((song) =>
       words.every((word) => song.index.includes(word))
     );
-  }, [term]);
+  }, [term, group]);
 
   function editQuery(value: string) {
+    setGroup('');
     setQuery(value);
     if (normalize(value) === term) return;
     pending.current?.abort();
@@ -407,6 +418,7 @@ export default function JoinPage() {
               className="w-full rounded-xl bg-white/5 px-3 py-3 text-left text-sm text-gold-300"
               aria-expanded={expanded || (!!term && !results.length)}
               onClick={() => {
+                setGroup('');
                 setExpanded(!expanded);
                 setLimit(10);
               }}
@@ -417,6 +429,23 @@ export default function JoinPage() {
             </button>
             {(expanded || (!!term && !results.length)) && (
               <>
+                {!term && (
+                  <select
+                    aria-label="Выбрать исполнителя"
+                    className="w-full rounded-xl border border-white/10 bg-[#102820] px-3 py-3 text-base text-cream"
+                    value={group}
+                    onChange={(event) => {
+                      setGroup(event.target.value);
+                      setLimit(20);
+                    }}
+                  >
+                    <option value="">Все песни</option>
+                    {collections.map((name) => <option key={name}>{name}</option>)}
+                    <optgroup label="Исполнители">
+                      {artists.map((name) => <option key={name}>{name}</option>)}
+                    </optgroup>
+                  </select>
+                )}
                 {renderSongs(matches.slice(0, limit))}
                 {matches.length > limit && (
                   <button
