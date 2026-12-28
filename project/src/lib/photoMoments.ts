@@ -1,5 +1,5 @@
-export const MOMENT_VISIBLE_MS = 12_000;
-export const MOMENT_PAUSE_MS = 30_000;
+export const MOMENT_VISIBLE_MS = 5_000;
+export const MOMENT_PAUSE_MS = 10_000;
 
 // Frames run left, above the player, right. Every third frame is a collage.
 // Advancing by the number of pictures actually shown keeps the whole album in rotation.
