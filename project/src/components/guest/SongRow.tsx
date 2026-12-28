@@ -133,7 +133,7 @@ export function PlaylistPreview({
                 </p>
 
                 <p className="truncate text-[11px] text-cream/60">
-                  {song.artist} · {song.source === 'yandex' ? 'Яндекс Музыка' : 'YouTube'}
+                  {song.artist} · YouTube
                 </p>
               </div>
 

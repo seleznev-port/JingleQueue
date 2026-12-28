@@ -22,7 +22,6 @@ import { SongRow, PlaylistPreview } from '../components/guest/SongRow';
 import { looksLikeYoutubeUrl, Song } from '../data/songs';
 
 import { searchYouTube } from '../lib/youtube';
-import { searchYandex, YandexResult } from '../lib/yandex';
 import { formatDuration } from '../lib/duration';
 
 import {
@@ -76,9 +75,6 @@ export default function JoinPage() {
 
   const [searchError, setSearchError] = useState<string | null>(null);
 
-  const [yandexResults, setYandexResults] = useState<YandexResult[]>([]);
-  const [yandexLoading, setYandexLoading] = useState(false);
-  const [yandexError, setYandexError] = useState<string | null>(null);
 
   const [youtubeUrl, setYoutubeUrl] = useState('');
 
@@ -95,10 +91,8 @@ export default function JoinPage() {
   const [limit, setLimit] = useState(10);
   const [submitted, setSubmitted] = useState('');
   const pending = useRef<AbortController | null>(null);
-  const yandexPending = useRef<AbortController | null>(null);
   useEffect(() => () => {
     pending.current?.abort();
-    yandexPending.current?.abort();
   }, []);
   const term = normalize(query);
   const matches = useMemo(() => {
@@ -118,11 +112,6 @@ export default function JoinPage() {
     setResults([]);
     setSearchError(null);
     setSearchLoading(false);
-    yandexPending.current?.abort();
-    yandexPending.current = null;
-    setYandexResults([]);
-    setYandexError(null);
-    setYandexLoading(false);
     setSubmitted('');
     setExpanded(false);
     setLimit(10);
@@ -167,38 +156,6 @@ export default function JoinPage() {
     await runYoutubeSearch(term);
   }
 
-  async function submitYandexSearch() {
-    if (!term || yandexPending.current) return;
-    const controller = new AbortController();
-    yandexPending.current = controller;
-    setYandexLoading(true);
-    setYandexError(null);
-    setYandexResults([]);
-    try {
-      const found = await searchYandex(term, controller.signal);
-      if (!controller.signal.aborted) setYandexResults(found);
-    } catch (error) {
-      if (!controller.signal.aborted) setYandexError(
-        error instanceof Error ? error.message : 'Поиск Яндекс Музыки недоступен.'
-      );
-    } finally {
-      if (yandexPending.current === controller) {
-        yandexPending.current = null;
-        setYandexLoading(false);
-      }
-    }
-  }
-
-  async function findYandexTrackOnYouTube(track: YandexResult) {
-    const searchTerm = `${track.title} ${track.artist}`;
-    setQuery(searchTerm);
-    setYandexResults([]);
-    setYandexError(null);
-    setResults([]);
-    setSearchError(null);
-    await runYoutubeSearch(searchTerm);
-  }
-
   const playlist = dbQueue;
 
   const showToast = (msg: string) => {
@@ -208,7 +165,7 @@ export default function JoinPage() {
   };
 
   const addSong = async (song: AddSongInput) => {
-    const key = song.source === 'yandex' ? `yandex:${song.yandexId}` : `youtube:${song.youtubeId}`;
+    const key = `youtube:${song.youtubeId}`;
     if (addingIds.has(key)) return;
 
     setAddingIds((prev) => new Set(prev).add(key));
@@ -279,11 +236,6 @@ export default function JoinPage() {
 
   const queuedYoutubeIds = useMemo(
     () => new Set(playlist.map((s) => s.youtubeId).filter(Boolean)),
-    [playlist]
-  );
-
-  const queuedYandexIds = useMemo(
-    () => new Set(playlist.filter((s) => s.source === 'yandex').map((s) => s.yandexId)),
     [playlist]
   );
 
@@ -402,17 +354,9 @@ export default function JoinPage() {
             >
               <Search className="h-4 w-4" /> YouTube
             </button>
-            <button
-              type="button"
-              onClick={submitYandexSearch}
-              disabled={!term || yandexLoading}
-              className="flex shrink-0 items-center gap-1 rounded-full border border-yellow-300/40 bg-yellow-300/10 px-3 py-3 text-xs font-semibold text-yellow-100 disabled:opacity-50"
-            >
-              <Search className="h-4 w-4" /> Яндекс
-            </button>
           </form>
           <p className="mt-2 px-1 text-xs text-cream/70">
-            Каталог ищет сразу. YouTube и Яндекс запускаются отдельно по кнопке.
+            Каталог ищет сразу. Поиск YouTube запускается отдельно по кнопке.
           </p>
 
           {/* YouTube URL add */}
@@ -471,55 +415,6 @@ export default function JoinPage() {
               </p>
             )}
             {results.length > 0 && renderSongs(results)}
-            {yandexLoading && (
-              <p role="status" className="flex items-center gap-2 py-3 text-sm">
-                <Loader2 className="h-4 w-4 animate-spin" /> Ищем в Яндекс Музыке…
-              </p>
-            )}
-            {yandexError && (
-              <p role="alert" className="py-2 text-sm text-yellow-100">{yandexError}</p>
-            )}
-            {yandexResults.length > 0 && (
-              <div className="mt-4 space-y-2">
-                <p className="text-sm text-yellow-100">Яндекс Музыка · {yandexResults.length}</p>
-                {yandexResults.map((track) => (
-                  <div key={track.id} className="flex items-center gap-3 rounded-2xl bg-white/[0.05] p-2">
-                    {track.thumbnailUrl ? (
-                      <img src={track.thumbnailUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" loading="lazy" />
-                    ) : (
-                      <div className="h-12 w-12 shrink-0 rounded-lg bg-white/10" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-cream">{track.title}</p>
-                      <p className="truncate text-xs text-cream/60">{track.artist}</p>
-                      <button type="button" className="block text-left text-[11px] text-cream/60 hover:underline disabled:opacity-50"
-                        disabled={searchLoading} onClick={() => findYandexTrackOnYouTube(track)}>
-                        Найти на YouTube (необязательно)
-                      </button>
-                    </div>
-                    <span className="shrink-0 text-[11px] tabular-nums text-cream/50">
-                      {track.durationSeconds ? formatDuration(track.durationSeconds) : '—'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => addSong({
-                        source: 'yandex',
-                        yandexId: track.id,
-                        yandexUrl: track.url,
-                        durationSeconds: track.durationSeconds,
-                        title: track.title,
-                        artist: track.artist,
-                        thumbnailUrl: track.thumbnailUrl,
-                      })}
-                      disabled={queuedYandexIds.has(track.id) || addingIds.has(`yandex:${track.id}`)}
-                      className="shrink-0 rounded-full bg-gradient-to-r from-gold-400 to-gold-600 px-3 py-2 text-[11px] font-semibold text-forest-950 disabled:opacity-50"
-                    >
-                      {queuedYandexIds.has(track.id) ? 'В очереди' : addingIds.has(`yandex:${track.id}`) ? 'Добавляем…' : '+ В очередь'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
             <button
               type="button"
               className="w-full rounded-xl bg-white/5 px-3 py-3 text-left text-sm text-gold-300"

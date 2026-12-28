@@ -48,7 +48,7 @@ def route(r):
         return r.fulfill(headers=headers,json=result)
     if url.path=='/iframe_api':
         return r.fulfill(content_type='application/javascript',body="""window.YT={PlayerState:{PLAYING:1,PAUSED:2,ENDED:0},Player:class {
-        constructor(el,o){window.ev=o.events;window.vid=o.videoId;setTimeout(ev.onReady,0)}
+        constructor(el,o){window.playerCreates=(window.playerCreates||0)+1;window.ev=o.events;window.vid=o.videoId;setTimeout(ev.onReady,0)}
         playVideo(){window.paused=false;ev.onStateChange({data:1})} pauseVideo(){window.paused=true} setVolume(v){window.volume=v} getPlayerState(){return -1}
         loadVideoById(id){window.vid=id;this.playVideo()} cueVideoById(id){window.vid=id}
         getCurrentTime(){return 2} destroy(){} }};
@@ -70,6 +70,7 @@ with sync_playwright() as pw:
     n=g.get_by_label('Никнейм')
     n.fill('Guest')
     n.press('Enter')
+    h.clock.install()
     h.goto(base+'/party')
     pin=h.get_by_label('Host PIN')
     pin.fill('12345')
@@ -137,6 +138,44 @@ with sync_playwright() as pw:
     h.wait_for_function("window.vid==='xFrGuyw1V8s'")
     assert queries==['abba dancing queen','one','two']
     print('error recovery, auto advance, reload, autoplay block and delete')
+    # Real file upload in the browser, but isolated fake Supabase relay.
+    from base64 import b64decode
+    key=h.evaluate("localStorage.getItem('jingle.photos.host.v1')")
+    g.goto(base+'/join#photos='+key)
+    g.reload()
+    assert not g.get_by_role('button',name='Яндекс',exact=True).count()
+    h.get_by_text('Приём фото открыт',exact=True).wait_for()
+    creates=h.evaluate('window.playerCreates')
+    for color in ['red','green','blue']:
+        png=g.evaluate('''color => {const c=document.createElement('canvas');c.width=100;c.height=80;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,100,80);return c.toDataURL('image/png').split(',')[1]}''',color)
+        g.locator('input[type=file]').set_input_files({'name':color+'.png','mimeType':'image/png','buffer':b64decode(png)})
+        g.get_by_role('button',name='Отправить на экран').click()
+        g.get_by_text('Фото получено ведущим!',exact=True).wait_for()
+    moment=h.locator('[data-photo-position]')
+    assert moment.get_attribute('data-photo-position')=='left'
+    h.clock.fast_forward(12000)
+    moment.wait_for(state='detached')
+    h.clock.fast_forward(30000)
+    assert moment.get_attribute('data-photo-position')=='center'
+    h.clock.fast_forward(12000)
+    moment.wait_for(state='detached')
+    h.clock.fast_forward(30000)
+    assert moment.get_attribute('data-photo-position')=='right'
+    assert moment.locator('img').count()==3
+    assert h.evaluate('window.vid')=='xFrGuyw1V8s'
+    assert h.evaluate('window.playerCreates')==creates
+    h.get_by_role('button',name='Скрыть показ фото').click()
+    moment.wait_for(state='detached')
+    h.get_by_role('button',name='Управлять',exact=True).click()
+    h.get_by_role('button',name='Удалить фото Guest').first.click()
+    h.get_by_text('Фото · 2',exact=True).wait_for()
+    h.get_by_role('button',name='Включить показ фото').click()
+    moment.wait_for()
+    h.reload()
+    h.get_by_text('Фото · 2',exact=True).wait_for()
+    h.wait_for_function("window.vid==='xFrGuyw1V8s'")
+    print('photo upload, timed positions, collage, display toggle, delete, persistence and uninterrupted player')
+
     rows.extend(dict(id=str(i),title='Song '+str(i),artist='Test',youtube_id=str(i)*11) for i in [3,4])
     h.get_by_role('button',name='Пульт',exact=True).click()
     h.get_by_text('Включить пульт',exact=True).click()

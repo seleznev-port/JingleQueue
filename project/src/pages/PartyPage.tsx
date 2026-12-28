@@ -21,7 +21,7 @@ import QueueList from '../components/party/QueueList';
 import YouTubePlayer from '../components/party/YouTubePlayer';
 import QrPanel from '../components/party/QrPanel';
 import RemotePairing from '../components/party/RemotePairing';
-import { PhotoSlideshow, PhotoModeration } from '../components/photos/PartyPhotos';
+import { PhotoMoments, PhotoModeration } from '../components/photos/PartyPhotos';
 import { useEventPhotos } from '../hooks/useEventPhotos';
 import { guestPhotoPath } from '../lib/eventPhotos';
 
@@ -54,7 +54,7 @@ function remoteSong(song: Song): RemoteSong {
   return {
     id,
     title,
-    artist: song.source === 'yandex' ? `${artist} · Яндекс (вручную)` : artist,
+    artist,
     duration,
     albumArt,
     addedBy,
@@ -63,6 +63,7 @@ function remoteSong(song: Song): RemoteSong {
 
 export default function PartyPage() {
   const gallery = useEventPhotos();
+  const [showPhotoMoments, setShowPhotoMoments] = useState(true);
   const joinPath = guestPhotoPath(gallery.key);
   const {
     queue,
@@ -96,7 +97,6 @@ export default function PartyPage() {
   }, [queue, finishedIds, orderedIds]);
 
   const current = activeQueue[0] ?? null;
-  const isYandex = current?.source === 'yandex';
 
   const upcoming = useMemo(
     () => activeQueue.slice(1),
@@ -145,7 +145,7 @@ export default function PartyPage() {
 
   currentIdRef.current = currentId;
 
-  const isPlaying = !isYandex && (
+  const isPlaying = (
     playingState.id === currentId
       ? playingState.value
       : true
@@ -306,7 +306,6 @@ export default function PartyPage() {
     command: RemoteCommand
   ): string | null => {
     if (command.action === 'volume') {
-      if (isYandex) return 'Громкость Яндекса меняется в его плеере';
       setVolume(command.value);
       return null;
     }
@@ -334,7 +333,6 @@ export default function PartyPage() {
       if (command.action === 'skip') {
         handleEnded(song, 'next');
       } else {
-        if (song.source === 'yandex') return 'Управляйте воспроизведением в плеере Яндекса';
         setIsPlaying(command.action === 'play');
       }
 
@@ -463,7 +461,7 @@ export default function PartyPage() {
 
           {/* Заголовок */}
 
-          <div className="animate-fade-up mb-8 text-center">
+          <div className="relative isolate animate-fade-up mb-8 min-h-[184px] text-center">
 
             <p className="mb-2 inline-flex items-center gap-2 rounded-full glass px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.25em] text-gold-300">
 
@@ -497,6 +495,7 @@ export default function PartyPage() {
 
             </p>
 
+            <PhotoMoments photos={gallery.photos} enabled={showPhotoMoments} />
           </div>
 
           <SearchUsage />
@@ -644,7 +643,7 @@ export default function PartyPage() {
                           }`}
                         />
 
-                        {isYandex ? 'Яндекс Музыка · вручную' : isPlaying ? 'Now playing' : 'Paused'}
+                        {isPlaying ? 'Now playing' : 'Paused'}
 
                       </p>
 
@@ -678,7 +677,7 @@ export default function PartyPage() {
 
                     </div>
 
-                    {!isYandex && <div className="mt-4">
+                    <div className="mt-4">
 
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
 
@@ -710,7 +709,7 @@ export default function PartyPage() {
 
                       </div>
 
-                    </div>}
+                    </div>
 
                   </section>
 
@@ -766,17 +765,6 @@ export default function PartyPage() {
 
                     <>
 
-                      {isYandex ? (
-                        <>
-                          <PhotoSlideshow photos={gallery.photos} fallback={current.albumArt} />
-                          <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
-                            <a href={current.yandexUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-gradient-to-r from-gold-300 to-gold-500 px-5 py-2 text-sm font-semibold text-forest-950">
-                              Открыть трек в Яндекс Музыке
-                            </a>
-                            <span className="text-center text-xs text-cream/65">Включите песню в официальном плеере и вернитесь к фото. Перед переходом остановите её в Яндексе.</span>
-                          </div>
-                        </>
-                      ) : (
                       <YouTubePlayer
 
                         trackId={current.id}
@@ -844,7 +832,6 @@ export default function PartyPage() {
                         }}
 
                       />
-                      )}
 
                       <div className="mt-5 flex items-center justify-center gap-5">
 
@@ -869,7 +856,6 @@ export default function PartyPage() {
                         <button
                           type="button"
 
-                          disabled={isYandex}
                           onClick={() =>
                             setIsPlaying((prev) => !prev)
                           }
@@ -949,6 +935,7 @@ export default function PartyPage() {
 
                 <QrPanel joinPath={joinPath} />
                 <div className="mt-4"><PhotoModeration photos={gallery.photos} ready={gallery.ready} enabled={gallery.enabled}
+                  showMoments={showPhotoMoments} onToggleMoments={() => setShowPhotoMoments(v => !v)}
                   onToggle={() => gallery.setEnabled(v => !v)} onRemove={gallery.remove} onClear={gallery.clear} error={gallery.error} /></div>
 
               </div>

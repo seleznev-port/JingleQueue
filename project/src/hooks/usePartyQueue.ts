@@ -185,7 +185,6 @@ export function usePartyQueue(): UsePartyQueueResult {
       [
         ...new Set(
           queue
-            .filter((song) => song.source !== 'yandex')
             .map((song) => song.youtubeId)
             .filter(Boolean)
         ),
