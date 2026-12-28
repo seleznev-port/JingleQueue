@@ -1,5 +1,3 @@
-import { parseIsoDuration } from './duration';
-
 export interface YandexResult {
   id: string;
   title: string;
