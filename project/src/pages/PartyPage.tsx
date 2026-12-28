@@ -51,7 +51,7 @@ function remoteSong(song: Song): RemoteSong {
   return {
     id,
     title,
-    artist,
+    artist: song.source === 'yandex' ? `${artist} · Яндекс (вручную)` : artist,
     duration,
     albumArt,
     addedBy,
@@ -91,6 +91,7 @@ export default function PartyPage() {
   }, [queue, finishedIds, orderedIds]);
 
   const current = activeQueue[0] ?? null;
+  const isYandex = current?.source === 'yandex';
 
   const upcoming = useMemo(
     () => activeQueue.slice(1),
@@ -139,10 +140,11 @@ export default function PartyPage() {
 
   currentIdRef.current = currentId;
 
-  const isPlaying =
+  const isPlaying = !isYandex && (
     playingState.id === currentId
       ? playingState.value
-      : true;
+      : true
+  );
 
   const progress =
     progressState.id === currentId
@@ -299,6 +301,7 @@ export default function PartyPage() {
     command: RemoteCommand
   ): string | null => {
     if (command.action === 'volume') {
+      if (isYandex) return 'Громкость Яндекса меняется в его плеере';
       setVolume(command.value);
       return null;
     }
@@ -326,6 +329,7 @@ export default function PartyPage() {
       if (command.action === 'skip') {
         handleEnded(song, 'next');
       } else {
+        if (song.source === 'yandex') return 'Управляйте воспроизведением в плеере Яндекса';
         setIsPlaying(command.action === 'play');
       }
 
@@ -634,9 +638,7 @@ export default function PartyPage() {
                           }`}
                         />
 
-                        {isPlaying
-                          ? 'Now playing'
-                          : 'Paused'}
+                        {isYandex ? 'Яндекс Музыка · вручную' : isPlaying ? 'Now playing' : 'Paused'}
 
                       </p>
 
@@ -670,7 +672,7 @@ export default function PartyPage() {
 
                     </div>
 
-                    <div className="mt-4">
+                    {!isYandex && <div className="mt-4">
 
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
 
@@ -702,7 +704,7 @@ export default function PartyPage() {
 
                       </div>
 
-                    </div>
+                    </div>}
 
                   </section>
 
@@ -758,6 +760,16 @@ export default function PartyPage() {
 
                     <>
 
+                      {isYandex ? (
+                        <section className="flex aspect-video w-full flex-col items-center justify-center gap-4 rounded-3xl border border-white/10 bg-black/50 p-6 text-center">
+                          <img src={current.albumArt} alt="" className="h-24 w-24 rounded-2xl object-cover" />
+                          <p className="font-display text-xl text-cream">{current.title} · {current.artist}</p>
+                          <a href={current.yandexUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-gradient-to-r from-gold-300 to-gold-500 px-5 py-3 font-semibold text-forest-950">
+                            Открыть в Яндекс Музыке
+                          </a>
+                          <p className="max-w-sm text-sm text-cream/70">Включите песню в официальном плеере. Остановите её там перед переходом к следующему треку. Автоматическое воспроизведение пока не подключено.</p>
+                        </section>
+                      ) : (
                       <YouTubePlayer
 
                         trackId={current.id}
@@ -781,7 +793,9 @@ export default function PartyPage() {
                           )
                         }
 
-                        onProgress={setProgress}
+                        onProgress={(seconds) => {
+                          if (currentIdRef.current === current.id) setProgress(seconds);
+                        }}
 
                         onDuration={(seconds) => {
                           const actual = validDuration(seconds);
@@ -799,6 +813,7 @@ export default function PartyPage() {
                         }}
 
                         onStateChange={(playing) => {
+                          if (currentIdRef.current !== current.id) return;
                           setIsPlaying(playing);
 
                           if (playing) {
@@ -813,6 +828,7 @@ export default function PartyPage() {
                         }}
 
                         onAutoplayBlocked={() => {
+                          if (currentIdRef.current !== current.id) return;
                           setIsPlaying(false);
 
                           setQueueError(
@@ -821,6 +837,7 @@ export default function PartyPage() {
                         }}
 
                       />
+                      )}
 
                       <div className="mt-5 flex items-center justify-center gap-5">
 
@@ -845,6 +862,7 @@ export default function PartyPage() {
                         <button
                           type="button"
 
+                          disabled={isYandex}
                           onClick={() =>
                             setIsPlaying((prev) => !prev)
                           }
@@ -855,7 +873,7 @@ export default function PartyPage() {
                               : 'Воспроизвести'
                           }
 
-                          className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-gold-300 to-gold-500 text-forest-950 shadow-lg shadow-gold-500/20 transition hover:scale-105 hover:brightness-110 active:scale-95"
+                          className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-gold-300 to-gold-500 text-forest-950 shadow-lg shadow-gold-500/20 transition hover:scale-105 hover:brightness-110 active:scale-95 disabled:opacity-40"
                         >
 
                           {isPlaying ? (

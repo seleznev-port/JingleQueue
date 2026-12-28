@@ -7,6 +7,9 @@ export interface Song {
   isLive?: boolean;
   albumArt: string;
   addedBy: string;
+  source?: 'youtube' | 'yandex';
+  yandexId?: string;
+  yandexUrl?: string;
   youtubeId?: string;
   youtubeUrl?: string;
 }

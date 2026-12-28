@@ -62,7 +62,7 @@ export default function QueueList({
                 </p>
 
                 <p className="truncate text-xs text-cream/60 sm:text-sm">
-                  {song.artist} · added by {song.addedBy}
+                  {song.artist} · {song.source === 'yandex' ? 'Яндекс Музыка' : 'YouTube'} · added by {song.addedBy}
                 </p>
               </div>
 

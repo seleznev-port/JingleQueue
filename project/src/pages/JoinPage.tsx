@@ -10,7 +10,6 @@ import {
   Music4,
   PartyPopper,
   CircleAlert,
-  ExternalLink,
 } from 'lucide-react';
 
 import Snowfall from '../components/Snowfall';
@@ -27,6 +26,7 @@ import { formatDuration } from '../lib/duration';
 
 import {
   addSongToQueue,
+  type AddSongInput,
   DuplicateSongError,
   extractYoutubeId,
 } from '../lib/queue';
@@ -206,15 +206,11 @@ export default function JoinPage() {
     window.setTimeout(() => setToast(null), 2600);
   };
 
-  const addSong = async (song: {
-    youtubeId: string;
-    title: string;
-    artist?: string;
-    thumbnailUrl?: string;
-  }) => {
-    if (addingIds.has(song.youtubeId)) return;
+  const addSong = async (song: AddSongInput) => {
+    const key = song.source === 'yandex' ? `yandex:${song.yandexId}` : `youtube:${song.youtubeId}`;
+    if (addingIds.has(key)) return;
 
-    setAddingIds((prev) => new Set(prev).add(song.youtubeId));
+    setAddingIds((prev) => new Set(prev).add(key));
 
     try {
       await addSongToQueue({
@@ -241,7 +237,7 @@ export default function JoinPage() {
       setAddingIds((prev) => {
         const next = new Set(prev);
 
-        next.delete(song.youtubeId);
+        next.delete(key);
 
         return next;
       });
@@ -282,6 +278,11 @@ export default function JoinPage() {
 
   const queuedYoutubeIds = useMemo(
     () => new Set(playlist.map((s) => s.youtubeId).filter(Boolean)),
+    [playlist]
+  );
+
+  const queuedYandexIds = useMemo(
+    () => new Set(playlist.filter((s) => s.source === 'yandex').map((s) => s.yandexId)),
     [playlist]
   );
 
@@ -488,20 +489,29 @@ export default function JoinPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-cream">{track.title}</p>
                       <p className="truncate text-xs text-cream/60">{track.artist}</p>
-                      <a href={track.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-yellow-100/80 hover:underline">
-                        Открыть в Яндекс Музыке <ExternalLink className="h-3 w-3" />
-                      </a>
+                      <button type="button" className="block text-left text-[11px] text-cream/60 hover:underline disabled:opacity-50"
+                        disabled={searchLoading} onClick={() => findYandexTrackOnYouTube(track)}>
+                        Найти на YouTube (необязательно)
+                      </button>
                     </div>
                     <span className="shrink-0 text-[11px] tabular-nums text-cream/50">
                       {track.durationSeconds ? formatDuration(track.durationSeconds) : '—'}
                     </span>
                     <button
                       type="button"
-                      onClick={() => findYandexTrackOnYouTube(track)}
-                      disabled={searchLoading}
+                      onClick={() => addSong({
+                        source: 'yandex',
+                        yandexId: track.id,
+                        yandexUrl: track.url,
+                        durationSeconds: track.durationSeconds,
+                        title: track.title,
+                        artist: track.artist,
+                        thumbnailUrl: track.thumbnailUrl,
+                      })}
+                      disabled={queuedYandexIds.has(track.id) || addingIds.has(`yandex:${track.id}`)}
                       className="shrink-0 rounded-full bg-gradient-to-r from-gold-400 to-gold-600 px-3 py-2 text-[11px] font-semibold text-forest-950 disabled:opacity-50"
                     >
-                      Найти на YouTube
+                      {queuedYandexIds.has(track.id) ? 'В очереди' : addingIds.has(`yandex:${track.id}`) ? 'Добавляем…' : '+ В очередь'}
                     </button>
                   </div>
                 ))}

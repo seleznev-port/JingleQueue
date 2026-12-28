@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { Song } from '../data/songs';
+import { formatDuration } from './duration';
 
 export const DEFAULT_DURATION = '—';
 
@@ -8,7 +9,11 @@ export const FALLBACK_ALBUM_ART =
 
 interface SongRow {
   id: string;
-  youtube_id: string;
+  youtube_id: string | null;
+  source?: 'youtube' | 'yandex';
+  yandex_id?: string | null;
+  yandex_url?: string | null;
+  duration_seconds?: number | null;
   title: string;
   artist: string | null;
   thumbnail_url: string | null;
@@ -18,13 +23,33 @@ interface SongRow {
 function rowToSong(row: SongRow): Song {
   return {
     id: row.id,
-    youtubeId: row.youtube_id,
+    source: row.source === 'yandex' ? 'yandex' : 'youtube',
+    youtubeId: row.youtube_id ?? undefined,
+    yandexId: row.yandex_id ?? undefined,
+    yandexUrl: row.source === 'yandex'
+      ? safeYandexUrl(row.yandex_url, row.title, row.artist ?? '')
+      : undefined,
     title: row.title,
     artist: row.artist ?? 'Unknown artist',
-    duration: DEFAULT_DURATION,
+    duration: row.source === 'yandex' ? formatDuration(row.duration_seconds ?? null) : DEFAULT_DURATION,
+    durationSeconds: row.source === 'yandex' ? row.duration_seconds ?? null : undefined,
     albumArt: row.thumbnail_url || FALLBACK_ALBUM_ART,
     addedBy: row.added_by ?? 'Гость',
   };
+}
+
+// Stored queue URLs may come from untrusted clients. Only allow the official site.
+export function safeYandexUrl(value: string | null | undefined, title: string, artist: string): string {
+  try {
+    const url = new URL(value ?? '');
+    if (url.origin === 'https://music.yandex.ru' && !url.username && !url.password &&
+        (/^\/album\/\d+\/track\/\d+$/.test(url.pathname) || url.pathname === '/search')) {
+      return url.href;
+    }
+  } catch {
+    // Fall back to an official search link.
+  }
+  return 'https://music.yandex.ru/search?text=' + encodeURIComponent(title + ' ' + artist);
 }
 
 export async function fetchQueue(
@@ -32,9 +57,8 @@ export async function fetchQueue(
 ): Promise<Song[]> {
   const query = supabase
     .from('songs')
-    .select(
-      'id, youtube_id, title, artist, thumbnail_url, added_by'
-    )
+    // The old schema also works until the additive migration is applied.
+    .select('*')
     .eq('status', 'queued')
     .order('position', { ascending: true })
     .order('created_at', { ascending: true });
@@ -60,13 +84,15 @@ export class DuplicateSongError extends Error {
   }
 }
 
-export interface AddSongInput {
-  youtubeId: string;
+export type AddSongInput = {
   title: string;
   artist?: string;
   thumbnailUrl?: string;
   addedBy?: string;
-}
+} & (
+  | { source?: 'youtube'; youtubeId: string }
+  | { source: 'yandex'; yandexId: string; yandexUrl: string; durationSeconds: number | null }
+);
 
 function friendlyAddError(message: string): string {
   console.error('QUEUE ERROR:', message);
@@ -77,15 +103,22 @@ function friendlyAddError(message: string): string {
 export async function addSongToQueue(
   input: AddSongInput
 ): Promise<Song> {
+  const isYandex = input.source === 'yandex';
+  const identity = isYandex ? input.yandexId : input.youtubeId;
   const {
     data: existing,
     error: dupError,
   } = await supabase
     .from('songs')
     .select('id')
-    .eq('youtube_id', input.youtubeId)
+    .eq(isYandex ? 'yandex_id' : 'youtube_id', identity)
     .eq('status', 'queued')
+    .limit(1)
     .maybeSingle();
+
+  if (isYandex && (dupError?.code === '42703' || dupError?.code === 'PGRST204')) {
+    throw new Error('Очередь Яндекс Музыки ещё не подключена в Supabase.');
+  }
 
   if (dupError) {
     throw new Error(
@@ -120,7 +153,13 @@ export async function addSongToQueue(
   } = await supabase
     .from('songs')
     .insert({
-      youtube_id: input.youtubeId,
+      ...(isYandex ? {
+        source: 'yandex',
+        youtube_id: null,
+        yandex_id: input.yandexId,
+        yandex_url: safeYandexUrl(input.yandexUrl, input.title, input.artist ?? ''),
+        duration_seconds: input.durationSeconds,
+      } : { youtube_id: input.youtubeId }),
       title: input.title,
       artist: input.artist ?? null,
       thumbnail_url: input.thumbnailUrl ?? null,
@@ -128,9 +167,7 @@ export async function addSongToQueue(
       position: (lastRow?.position ?? 0) + 1,
       status: 'queued',
     })
-    .select(
-      'id, youtube_id, title, artist, thumbnail_url, added_by'
-    )
+    .select('*')
     .single();
 
   if (insertError) {
