@@ -38,18 +38,23 @@ export default async function yandex(request) {
   }
 
   try {
-    // The catalog search handler is available without an account OAuth token.
-    // The api.music.yandex.net/search endpoint requires OAuth on current clients.
-    const endpoint = new URL('https://music.yandex.ru/handlers/music-search.jsx');
+    // Current Yandex Music web API. Legacy /handlers/*.jsx endpoints are retired.
+    const endpoint = new URL('https://api.music.yandex.ru/search');
     endpoint.searchParams.set('text', query);
+    endpoint.searchParams.set('type', 'track');
     endpoint.searchParams.set('page', '0');
 
     const response = await fetch(endpoint, {
       headers: {
         Accept: 'application/json',
         'Accept-Language': 'ru-RU,ru;q=0.9',
-        'User-Agent': 'Mozilla/5.0 (compatible; JingleQueue/1.0)',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+        Origin: 'https://music.yandex.ru',
         Referer: 'https://music.yandex.ru/',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-Retpath-Y': 'https://music.yandex.ru/search',
+        'X-Yandex-Music-Client': 'YandexMusicWebNext/1.0.0',
+        'X-Yandex-Music-Without-Invocation-Info': '1',
       },
       signal: AbortSignal.timeout(9000),
     });
@@ -65,9 +70,13 @@ export default async function yandex(request) {
     }
 
     const data = await response.json();
-    // music-search.jsx returns { tracks: { items: [...] } }; ignore non-track
-    // entities and normalize its shape into the UI's stable result contract.
-    const tracks = data?.tracks?.items;
+    // The modern API returns result.tracks.results. Keep a fallback for
+    // alternate response wrappers, then normalize into the UI's stable shape.
+    const tracks =
+      data?.result?.tracks?.results ??
+      data?.tracks?.results ??
+      data?.tracks?.items ??
+      [];
     const items = Array.isArray(tracks)
       ? tracks
           .filter((item) => item?.type === 'music' || item?.type == null)
