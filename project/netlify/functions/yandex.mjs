@@ -1,0 +1,81 @@
+export const config = {
+  rateLimit: { windowLimit: 30, windowSize: 60, aggregateBy: ['ip'] }
+};
+
+function toTrack(item) {
+  const artists = Array.isArray(item?.artists)
+    ? item.artists.map((artist) => artist?.name).filter(Boolean)
+    : [];
+  const album = Array.isArray(item?.albums) ? item.albums[0] : null;
+  const cover = item?.coverUri
+    ? 'https://' + item.coverUri.replace(/^https?:\\/\\//, '').replace('%%', '200x200')
+    : '';
+  const id = item?.id == null ? '' : String(item.id);
+  if (!id || !item?.title) return null;
+
+  return {
+    id,
+    title: String(item.title),
+    artist: artists.join(', ') || 'Неизвестный исполнитель',
+    durationSeconds: Number.isFinite(item.durationMs)
+      ? Math.round(item.durationMs / 1000)
+      : null,
+    thumbnailUrl: cover,
+    url: album?.id
+      ? `https://music.yandex.ru/album/${encodeURIComponent(String(album.id))}/track/${encodeURIComponent(id)}`
+      : `https://music.yandex.ru/search?text=${encodeURIComponent(item.title + ' ' + artists.join(' '))}`,
+  };
+}
+
+export default async function yandex(request) {
+  if (request.method !== 'GET') return new Response(null, { status: 405 });
+  const query = new URL(request.url).searchParams.get('q')?.trim() ?? '';
+  if (query.length < 2 || query.length > 120) {
+    return Response.json({ items: [] }, { status: 200 });
+  }
+
+  try {
+    const endpoint = new URL('https://api.music.yandex.net/search');
+    endpoint.searchParams.set('text', query);
+    endpoint.searchParams.set('type', 'track');
+    endpoint.searchParams.set('page', '0');
+
+    const response = await fetch(endpoint, {
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': 'ru-RU,ru;q=0.9',
+        'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+
+    if (response.status === 429) {
+      return Response.json({ items: [] }, { status: 429 });
+    }
+    if (!response.ok) {
+      return Response.json({ error: 'Сервис Яндекс Музыки временно недоступен.' }, {
+        status: 502,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+
+    const data = await response.json();
+    const tracks = data?.result?.tracks?.results;
+    const items = Array.isArray(tracks)
+      ? tracks.slice(0, 20).map(toTrack).filter(Boolean)
+      : [];
+
+    return Response.json({ items }, {
+      headers: {
+        'Cache-Control': 'public, max-age=300',
+        'Netlify-CDN-Cache-Control': 'public, durable, max-age=300',
+        'Netlify-Vary': 'query=q',
+      },
+    });
+  } catch {
+    return Response.json({ error: 'Не удалось связаться с Яндекс Музыкой.' }, {
+      status: 502,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
+}
