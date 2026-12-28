@@ -10,6 +10,7 @@ import {
   Music4,
   PartyPopper,
   CircleAlert,
+  ExternalLink,
 } from 'lucide-react';
 
 import Snowfall from '../components/Snowfall';
@@ -21,6 +22,7 @@ import { SongRow, PlaylistPreview } from '../components/guest/SongRow';
 import { looksLikeYoutubeUrl, Song } from '../data/songs';
 
 import { searchYouTube } from '../lib/youtube';
+import { searchYandex, YandexResult } from '../lib/yandex';
 import { formatDuration } from '../lib/duration';
 
 import {
@@ -73,6 +75,10 @@ export default function JoinPage() {
 
   const [searchError, setSearchError] = useState<string | null>(null);
 
+  const [yandexResults, setYandexResults] = useState<YandexResult[]>([]);
+  const [yandexLoading, setYandexLoading] = useState(false);
+  const [yandexError, setYandexError] = useState<string | null>(null);
+
   const [youtubeUrl, setYoutubeUrl] = useState('');
 
   const [urlNotice, setUrlNotice] = useState<string | null>(null);
@@ -88,7 +94,11 @@ export default function JoinPage() {
   const [limit, setLimit] = useState(10);
   const [submitted, setSubmitted] = useState('');
   const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  const yandexPending = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    pending.current?.abort();
+    yandexPending.current?.abort();
+  }, []);
   const term = normalize(query);
   const matches = useMemo(() => {
     if (!term) return group ? tracks.filter((song) => song.groups.includes(group)) : tracks;
@@ -107,49 +117,85 @@ export default function JoinPage() {
     setResults([]);
     setSearchError(null);
     setSearchLoading(false);
+    yandexPending.current?.abort();
+    yandexPending.current = null;
+    setYandexResults([]);
+    setYandexError(null);
+    setYandexLoading(false);
     setSubmitted('');
     setExpanded(false);
     setLimit(10);
   }
 
-  async function submitSearch(event: React.FormEvent) {
-    event.preventDefault();
-    if (!term || pending.current || (submitted === term && !searchError))
-      return;
+  async function runYoutubeSearch(searchTerm: string) {
+    if (!searchTerm || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
-    setSubmitted(term);
+    setSubmitted(normalize(searchTerm));
     setSearchLoading(true);
     setSearchError(null);
     try {
-      const videos = await searchYouTube(term, controller.signal);
+      const videos = await searchYouTube(searchTerm, controller.signal);
       if (controller.signal.aborted) return;
-      setResults(
-        videos.map((video) => ({
-          id: video.id,
-          youtubeId: video.id,
-          title: video.title,
-          artist: video.artist,
-          duration: video.isLive
-            ? 'LIVE'
-            : formatDuration(video.durationSeconds),
-          durationSeconds: video.durationSeconds,
-          isLive: video.isLive,
-          albumArt: video.thumbnailUrl,
-          addedBy: '',
-        }))
-      );
+      setResults(videos.map((video) => ({
+        id: video.id,
+        youtubeId: video.id,
+        title: video.title,
+        artist: video.artist,
+        duration: video.isLive ? 'LIVE' : formatDuration(video.durationSeconds),
+        durationSeconds: video.durationSeconds,
+        isLive: video.isLive,
+        albumArt: video.thumbnailUrl,
+        addedBy: '',
+      })));
     } catch (error) {
-      if (!controller.signal.aborted)
-        setSearchError(
-          error instanceof Error ? error.message : 'Поиск недоступен.'
-        );
+      if (!controller.signal.aborted) setSearchError(
+        error instanceof Error ? error.message : 'Поиск недоступен.'
+      );
     } finally {
       if (pending.current === controller) {
         pending.current = null;
         setSearchLoading(false);
       }
     }
+  }
+
+  async function submitSearch(event: React.FormEvent) {
+    event.preventDefault();
+    if (!term || pending.current || (submitted === term && !searchError)) return;
+    await runYoutubeSearch(term);
+  }
+
+  async function submitYandexSearch() {
+    if (!term || yandexPending.current) return;
+    const controller = new AbortController();
+    yandexPending.current = controller;
+    setYandexLoading(true);
+    setYandexError(null);
+    setYandexResults([]);
+    try {
+      const found = await searchYandex(term, controller.signal);
+      if (!controller.signal.aborted) setYandexResults(found);
+    } catch (error) {
+      if (!controller.signal.aborted) setYandexError(
+        error instanceof Error ? error.message : 'Поиск Яндекс Музыки недоступен.'
+      );
+    } finally {
+      if (yandexPending.current === controller) {
+        yandexPending.current = null;
+        setYandexLoading(false);
+      }
+    }
+  }
+
+  async function findYandexTrackOnYouTube(track: YandexResult) {
+    const searchTerm = `${track.title} ${track.artist}`;
+    setQuery(searchTerm);
+    setYandexResults([]);
+    setYandexError(null);
+    setResults([]);
+    setSearchError(null);
+    await runYoutubeSearch(searchTerm);
   }
 
   const playlist = dbQueue;
@@ -352,9 +398,17 @@ export default function JoinPage() {
             >
               <Search className="h-4 w-4" /> YouTube
             </button>
+            <button
+              type="button"
+              onClick={submitYandexSearch}
+              disabled={!term || yandexLoading}
+              className="flex shrink-0 items-center gap-1 rounded-full border border-yellow-300/40 bg-yellow-300/10 px-3 py-3 text-xs font-semibold text-yellow-100 disabled:opacity-50"
+            >
+              <Search className="h-4 w-4" /> Яндекс
+            </button>
           </form>
           <p className="mt-2 px-1 text-xs text-cream/70">
-            Каталог ищет сразу. Для поиска на YouTube нажмите кнопку или Enter.
+            Каталог ищет сразу. YouTube и Яндекс запускаются отдельно по кнопке.
           </p>
 
           {/* YouTube URL add */}
@@ -413,6 +467,46 @@ export default function JoinPage() {
               </p>
             )}
             {results.length > 0 && renderSongs(results)}
+            {yandexLoading && (
+              <p role="status" className="flex items-center gap-2 py-3 text-sm">
+                <Loader2 className="h-4 w-4 animate-spin" /> Ищем в Яндекс Музыке…
+              </p>
+            )}
+            {yandexError && (
+              <p role="alert" className="py-2 text-sm text-yellow-100">{yandexError}</p>
+            )}
+            {yandexResults.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <p className="text-sm text-yellow-100">Яндекс Музыка · {yandexResults.length}</p>
+                {yandexResults.map((track) => (
+                  <div key={track.id} className="flex items-center gap-3 rounded-2xl bg-white/[0.05] p-2">
+                    {track.thumbnailUrl ? (
+                      <img src={track.thumbnailUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" loading="lazy" />
+                    ) : (
+                      <div className="h-12 w-12 shrink-0 rounded-lg bg-white/10" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-cream">{track.title}</p>
+                      <p className="truncate text-xs text-cream/60">{track.artist}</p>
+                      <a href={track.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-yellow-100/80 hover:underline">
+                        Открыть в Яндекс Музыке <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                    <span className="shrink-0 text-[11px] tabular-nums text-cream/50">
+                      {track.durationSeconds ? formatDuration(track.durationSeconds) : '—'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => findYandexTrackOnYouTube(track)}
+                      disabled={searchLoading}
+                      className="shrink-0 rounded-full bg-gradient-to-r from-gold-400 to-gold-600 px-3 py-2 text-[11px] font-semibold text-forest-950 disabled:opacity-50"
+                    >
+                      Найти на YouTube
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               className="w-full rounded-xl bg-white/5 px-3 py-3 text-left text-sm text-gold-300"
