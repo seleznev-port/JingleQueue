@@ -7,8 +7,11 @@ function toTrack(item) {
     ? item.artists.map((artist) => artist?.name).filter(Boolean)
     : [];
   const album = Array.isArray(item?.albums) ? item.albums[0] : null;
-  const cover = item?.coverUri
-    ? 'https://' + item.coverUri.replace(/^https?:\\/\\//, '').replace('%%', '200x200')
+  const coverPath = item?.coverUri
+    ? String(item.coverUri).split('://').pop()
+    : '';
+  const cover = coverPath
+    ? 'https://' + coverPath.replace('%%', '200x200')
     : '';
   const id = item?.id == null ? '' : String(item.id);
   if (!id || !item?.title) return null;
