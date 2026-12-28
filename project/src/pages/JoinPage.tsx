@@ -45,7 +45,7 @@ const indexText = (value: string) =>
     .replace(/ё/g, 'е')
     .replace(/[^\p{L}\p{N}]+/gu, '');
 const aliases: Record<string, string> = catalogAliases;
-const collections = ['Новый год', 'Поп и рэп'];
+const collections = ['Новый год', 'Поп и рэп', 'TikTok'];
 const artists = Object.keys(aliases)
   .filter((name) => !collections.includes(name))
   .sort((a, b) => a.localeCompare(b, 'ru'));
