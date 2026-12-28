@@ -10243,78 +10243,6 @@
     "seconds": null
   },
   {
-    "id": "AuHZegzKmK0",
-    "title": "Жучий флекс",
-    "artist": "Платина & PLOHOYPAREN",
-    "groups": [
-      "Платина",
-      "Платина — Король"
-    ],
-    "seconds": 113
-  },
-  {
-    "id": "5KP6Wkfu7bQ",
-    "title": "Король",
-    "artist": "Платина",
-    "groups": [
-      "Платина",
-      "Платина — Король"
-    ],
-    "seconds": 129
-  },
-  {
-    "id": "BNllpaxPTjc",
-    "title": "На полу",
-    "artist": "Платина",
-    "groups": [
-      "Платина",
-      "Платина — Король"
-    ],
-    "seconds": 131
-  },
-  {
-    "id": "gi_Eclbm0yQ",
-    "title": "Детка, прости",
-    "artist": "Платина",
-    "groups": [
-      "Платина",
-      "Платина — Король"
-    ],
-    "seconds": 130
-  },
-  {
-    "id": "et7UDw55M6Q",
-    "title": "Ты готов?",
-    "artist": "Платина & Скриптонит",
-    "groups": [
-      "Платина",
-      "Скриптонит",
-      "Платина — Король"
-    ],
-    "seconds": 162
-  },
-  {
-    "id": "kmU4_m_Ecyw",
-    "title": "На другой стороне закона",
-    "artist": "Платина",
-    "groups": [
-      "Платина",
-      "Платина — Король"
-    ],
-    "seconds": 140
-  },
-  {
-    "id": "Jl_VLPI80eA",
-    "title": "На войне как на войне",
-    "artist": "Платина & 9mice",
-    "groups": [
-      "Платина",
-      "9mice",
-      "Платина — Король"
-    ],
-    "seconds": 139
-  },
-  {
     "id": "0aw0M5CBqT8",
     "title": "Минимал",
     "artist": "Элджей",
@@ -10551,26 +10479,6 @@
     "seconds": null
   },
   {
-    "id": "cRtgZrXU9u4",
-    "title": "Ае-ае",
-    "artist": "Платина",
-    "groups": [
-      "Платина",
-      "Платина — Король"
-    ],
-    "seconds": 161
-  },
-  {
-    "id": "EO3XtY5ZS6g",
-    "title": "Пидиди пати",
-    "artist": "Платина",
-    "groups": [
-      "Платина",
-      "Платина — Король"
-    ],
-    "seconds": 124
-  },
-  {
     "id": "UeSDvg5xsWI",
     "title": "Dramamine",
     "artist": "Flawed Mangoes",
@@ -10660,5 +10568,188 @@
       "ANIKV"
     ],
     "seconds": null
+  },
+  {
+    "id": "AuHZegzKmK0",
+    "title": "Жучий флекс",
+    "artist": "Платина & PLOHOYPAREN",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 114
+  },
+  {
+    "id": "5KP6Wkfu7bQ",
+    "title": "Король",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 130
+  },
+  {
+    "id": "iP-0jw1XEys",
+    "title": "Боря флоу",
+    "artist": "Платина & Big Baby Tape",
+    "groups": [
+      "Платина",
+      "Платина — Король",
+      "Big Baby Tape"
+    ],
+    "seconds": 161
+  },
+  {
+    "id": "BNllpaxPTjc",
+    "title": "На полу",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 132
+  },
+  {
+    "id": "EO3XtY5ZS6g",
+    "title": "Пидиди пати",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 125
+  },
+  {
+    "id": "YhCcLu-7Z9U",
+    "title": "Конец",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 125
+  },
+  {
+    "id": "gSi-ZqUmv7w",
+    "title": "На холма",
+    "artist": "Платина & PLOHOYPAREN",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 180
+  },
+  {
+    "id": "u3sc7MPvMzE",
+    "title": "Тик ток",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 133
+  },
+  {
+    "id": "4EIR1ina10s",
+    "title": "Пушкин",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 124
+  },
+  {
+    "id": "RaDf82h-rYk",
+    "title": "Детка, прости",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 130
+  },
+  {
+    "id": "RzF6dDbJqgc",
+    "title": "На мазе",
+    "artist": "Платина & kizaru",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 159
+  },
+  {
+    "id": "iVbPozNxfrY",
+    "title": "Ае-ае",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 162
+  },
+  {
+    "id": "Bq3YrCbcDsA",
+    "title": "Я больше не сплю",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 119
+  },
+  {
+    "id": "et7UDw55M6Q",
+    "title": "Ты готов?",
+    "artist": "Платина & Скриптонит",
+    "groups": [
+      "Платина",
+      "Платина — Король",
+      "Скриптонит"
+    ],
+    "seconds": 163
+  },
+  {
+    "id": "wUOh5e3KA9Y",
+    "title": "Обманывал",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 145
+  },
+  {
+    "id": "UEy0AR4Fu7E",
+    "title": "Дьявол снова дома",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 184
+  },
+  {
+    "id": "kmU4_m_Ecyw",
+    "title": "На другой стороне закона",
+    "artist": "Платина",
+    "groups": [
+      "Платина",
+      "Платина — Король"
+    ],
+    "seconds": 141
+  },
+  {
+    "id": "Jl_VLPI80eA",
+    "title": "На войне как на войне",
+    "artist": "Платина & 9mice",
+    "groups": [
+      "Платина",
+      "Платина — Король",
+      "9mice"
+    ],
+    "seconds": 140
   }
 ]
