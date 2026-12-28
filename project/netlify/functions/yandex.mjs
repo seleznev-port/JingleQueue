@@ -38,18 +38,20 @@ export default async function yandex(request) {
   }
 
   try {
-    const endpoint = new URL('https://api.music.yandex.net/search');
+    // The catalog search handler is available without an account OAuth token.
+    // The api.music.yandex.net/search endpoint requires OAuth on current clients.
+    const endpoint = new URL('https://music.yandex.ru/handlers/music-search.jsx');
     endpoint.searchParams.set('text', query);
-    endpoint.searchParams.set('type', 'track');
     endpoint.searchParams.set('page', '0');
 
     const response = await fetch(endpoint, {
       headers: {
         Accept: 'application/json',
         'Accept-Language': 'ru-RU,ru;q=0.9',
-        'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621',
+        'User-Agent': 'Mozilla/5.0 (compatible; JingleQueue/1.0)',
+        Referer: 'https://music.yandex.ru/',
       },
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(9000),
     });
 
     if (response.status === 429) {
@@ -63,9 +65,23 @@ export default async function yandex(request) {
     }
 
     const data = await response.json();
-    const tracks = data?.result?.tracks?.results;
+    // music-search.jsx returns { tracks: { items: [...] } }; ignore non-track
+    // entities and normalize its shape into the UI's stable result contract.
+    const tracks = data?.tracks?.items;
     const items = Array.isArray(tracks)
-      ? tracks.slice(0, 20).map(toTrack).filter(Boolean)
+      ? tracks
+          .filter((item) => item?.type === 'music' || item?.type == null)
+          .slice(0, 20)
+          .map((item) => {
+            const normalized = {
+              ...item,
+              albums: Array.isArray(item?.albums) ? item.albums : [],
+              artists: Array.isArray(item?.artists) ? item.artists : [],
+              coverUri: item?.coverUri || item?.albums?.[0]?.coverUri,
+            };
+            return toTrack(normalized);
+          })
+          .filter(Boolean)
       : [];
 
     return Response.json({ items }, {
