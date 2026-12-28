@@ -21,6 +21,9 @@ import QueueList from '../components/party/QueueList';
 import YouTubePlayer from '../components/party/YouTubePlayer';
 import QrPanel from '../components/party/QrPanel';
 import RemotePairing from '../components/party/RemotePairing';
+import { PhotoSlideshow, PhotoModeration } from '../components/photos/PartyPhotos';
+import { useEventPhotos } from '../hooks/useEventPhotos';
+import { guestPhotoPath } from '../lib/eventPhotos';
 
 import {
   useRemoteControl,
@@ -59,6 +62,8 @@ function remoteSong(song: Song): RemoteSong {
 }
 
 export default function PartyPage() {
+  const gallery = useEventPhotos();
+  const joinPath = guestPhotoPath(gallery.key);
   const {
     queue,
     loading,
@@ -437,6 +442,7 @@ export default function PartyPage() {
 
         <PartyHeader
           onLogout={remote.stop}
+          joinPath={joinPath}
           connectedCount={Math.max(
             1,
             activeQueue.length + 1
@@ -761,14 +767,15 @@ export default function PartyPage() {
                     <>
 
                       {isYandex ? (
-                        <section className="flex aspect-video w-full flex-col items-center justify-center gap-4 rounded-3xl border border-white/10 bg-black/50 p-6 text-center">
-                          <img src={current.albumArt} alt="" className="h-24 w-24 rounded-2xl object-cover" />
-                          <p className="font-display text-xl text-cream">{current.title} · {current.artist}</p>
-                          <a href={current.yandexUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-gradient-to-r from-gold-300 to-gold-500 px-5 py-3 font-semibold text-forest-950">
-                            Открыть в Яндекс Музыке
-                          </a>
-                          <p className="max-w-sm text-sm text-cream/70">Включите песню в официальном плеере. Остановите её там перед переходом к следующему треку. Автоматическое воспроизведение пока не подключено.</p>
-                        </section>
+                        <>
+                          <PhotoSlideshow photos={gallery.photos} fallback={current.albumArt} />
+                          <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
+                            <a href={current.yandexUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-gradient-to-r from-gold-300 to-gold-500 px-5 py-2 text-sm font-semibold text-forest-950">
+                              Открыть трек в Яндекс Музыке
+                            </a>
+                            <span className="text-center text-xs text-cream/65">Включите песню в официальном плеере и вернитесь к фото. Перед переходом остановите её в Яндексе.</span>
+                          </div>
+                        </>
                       ) : (
                       <YouTubePlayer
 
@@ -940,7 +947,9 @@ export default function PartyPage() {
 
               <div className="order-3 min-w-0 md:col-span-2 xl:col-span-1 xl:sticky xl:top-4">
 
-                <QrPanel />
+                <QrPanel joinPath={joinPath} />
+                <div className="mt-4"><PhotoModeration photos={gallery.photos} ready={gallery.ready} enabled={gallery.enabled}
+                  onToggle={() => gallery.setEnabled(v => !v)} onRemove={gallery.remove} onClear={gallery.clear} error={gallery.error} /></div>
 
               </div>
 

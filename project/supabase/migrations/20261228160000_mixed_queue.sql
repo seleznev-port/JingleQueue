@@ -1,4 +1,5 @@
--- Apply only after the source-aware frontend is deployed.
+-- OPTIONAL: the current frontend uses the legacy schema and does not require this migration.
+-- Do not apply solely to enable the mixed queue.
 -- Existing YouTube rows and permissions remain intact.
 BEGIN;
 

@@ -15,6 +15,7 @@ import {
 import Snowfall from '../components/Snowfall';
 import ChristmasLights from '../components/ChristmasLights';
 import Logo from '../components/Logo';
+import GuestPhotos from '../components/photos/GuestPhotos';
 
 import { SongRow, PlaylistPreview } from '../components/guest/SongRow';
 
@@ -372,6 +373,8 @@ export default function JoinPage() {
             speakers will do the rest.
           </p>
         </section>
+
+        <div className="mb-5"><GuestPhotos nickname={nickname} /></div>
 
         {/* Search */}
 

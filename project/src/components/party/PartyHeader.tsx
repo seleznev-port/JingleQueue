@@ -7,9 +7,10 @@ import { lockHost } from '../../lib/hostAuth';
 interface PartyHeaderProps {
   connectedCount: number;
   onLogout?: () => void;
+  joinPath?: string;
 }
 
-export default function PartyHeader({ connectedCount, onLogout }: PartyHeaderProps) {
+export default function PartyHeader({ connectedCount, onLogout, joinPath = '/join' }: PartyHeaderProps) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -37,7 +38,7 @@ export default function PartyHeader({ connectedCount, onLogout }: PartyHeaderPro
           </span>
 
           <Link
-            to="/join"
+            to={joinPath}
             className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-gold-400 to-gold-600 px-4 py-2 text-sm font-semibold text-forest-950 shadow-[0_0_20px_rgba(230,189,87,0.35)] transition-all duration-300 hover:shadow-[0_0_28px_rgba(230,189,87,0.55)] hover:brightness-110 sm:px-5 sm:py-2.5"
           >
             <QrIcon className="h-4 w-4" />

@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import { Song } from '../data/songs';
-import { formatDuration } from './duration';
+import { formatDuration, validDuration } from './duration';
 
 export const DEFAULT_DURATION = '—';
 
@@ -20,19 +20,43 @@ interface SongRow {
   added_by: string | null;
 }
 
+// The production table has youtube_id TEXT NOT NULL. A disjoint, versioned
+// identity namespace lets both providers use the existing table without SQL.
+// YouTube video IDs never contain colons. Future schema rows remain readable.
+export function encodeYandexIdentity(id: string, url: string, duration: number | null): string {
+  if (!/^\d{1,20}$/.test(id)) throw new Error('Некорректный ID трека Яндекс Музыки.');
+  let album = '0';
+  try {
+    const parsed = new URL(url);
+    const match = /^\/album\/(\d{1,20})\/track\/(\d{1,20})$/.exec(parsed.pathname);
+    if (parsed.origin === 'https://music.yandex.ru' && match?.[2] === id) album = match[1];
+  } catch { /* search link fallback */ }
+  return `ym1:${id}:${album}:${validDuration(duration) ?? 0}`;
+}
+
+export function decodeYandexIdentity(value: string | null) {
+  const match = /^ym1:(\d{1,20}):(\d{1,20}):(\d{1,10})$/.exec(value ?? '');
+  if (!match) return null;
+  const [, id, album, duration] = match;
+  return { id, url: album === '0' ? null : `https://music.yandex.ru/album/${album}/track/${id}`, seconds: validDuration(Number(duration)) };
+}
+
 function rowToSong(row: SongRow): Song {
+  const encoded = decodeYandexIdentity(row.youtube_id);
+  const isYandex = !!encoded || row.source === 'yandex';
+  const seconds = encoded?.seconds ?? row.duration_seconds ?? null;
   return {
     id: row.id,
-    source: row.source === 'yandex' ? 'yandex' : 'youtube',
-    youtubeId: row.youtube_id ?? undefined,
-    yandexId: row.yandex_id ?? undefined,
-    yandexUrl: row.source === 'yandex'
-      ? safeYandexUrl(row.yandex_url, row.title, row.artist ?? '')
+    source: isYandex ? 'yandex' : 'youtube',
+    youtubeId: isYandex ? undefined : row.youtube_id ?? undefined,
+    yandexId: encoded?.id ?? row.yandex_id ?? undefined,
+    yandexUrl: isYandex
+      ? safeYandexUrl(encoded?.url ?? row.yandex_url, row.title, row.artist ?? '')
       : undefined,
     title: row.title,
     artist: row.artist ?? 'Unknown artist',
-    duration: row.source === 'yandex' ? formatDuration(row.duration_seconds ?? null) : DEFAULT_DURATION,
-    durationSeconds: row.source === 'yandex' ? row.duration_seconds ?? null : undefined,
+    duration: isYandex ? formatDuration(seconds) : DEFAULT_DURATION,
+    durationSeconds: isYandex ? seconds : undefined,
     albumArt: row.thumbnail_url || FALLBACK_ALBUM_ART,
     addedBy: row.added_by ?? 'Гость',
   };
@@ -57,7 +81,7 @@ export async function fetchQueue(
 ): Promise<Song[]> {
   const query = supabase
     .from('songs')
-    // The old schema also works until the additive migration is applied.
+    // Read both legacy and optional source-aware rows.
     .select('*')
     .eq('status', 'queued')
     .order('position', { ascending: true })
@@ -104,21 +128,14 @@ export async function addSongToQueue(
   input: AddSongInput
 ): Promise<Song> {
   const isYandex = input.source === 'yandex';
-  const identity = isYandex ? input.yandexId : input.youtubeId;
-  const {
-    data: existing,
-    error: dupError,
-  } = await supabase
-    .from('songs')
-    .select('id')
-    .eq(isYandex ? 'yandex_id' : 'youtube_id', identity)
-    .eq('status', 'queued')
-    .limit(1)
-    .maybeSingle();
-
-  if (isYandex && (dupError?.code === '42703' || dupError?.code === 'PGRST204')) {
-    throw new Error('Очередь Яндекс Музыки ещё не подключена в Supabase.');
-  }
+  const storedId = isYandex
+    ? encodeYandexIdentity(input.yandexId, input.yandexUrl, input.durationSeconds)
+    : input.youtubeId;
+  const check = supabase.from('songs').select('id').eq('status', 'queued');
+  // Match by provider ID, even if album or duration metadata changes.
+  const { data: existing, error: dupError } = await (
+    isYandex ? check.like('youtube_id', `ym1:${input.yandexId}:%`) : check.eq('youtube_id', storedId)
+  ).limit(1).maybeSingle();
 
   if (dupError) {
     throw new Error(
@@ -153,13 +170,7 @@ export async function addSongToQueue(
   } = await supabase
     .from('songs')
     .insert({
-      ...(isYandex ? {
-        source: 'yandex',
-        youtube_id: null,
-        yandex_id: input.yandexId,
-        yandex_url: safeYandexUrl(input.yandexUrl, input.title, input.artist ?? ''),
-        duration_seconds: input.durationSeconds,
-      } : { youtube_id: input.youtubeId }),
+      youtube_id: storedId,
       title: input.title,
       artist: input.artist ?? null,
       thumbnail_url: input.thumbnailUrl ?? null,

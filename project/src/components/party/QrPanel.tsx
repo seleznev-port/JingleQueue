@@ -1,9 +1,8 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { QrCode as QrIcon } from 'lucide-react';
 
-const JOIN_URL = new URL('/join', window.location.origin).href;
-
-export default function QrPanel() {
+export default function QrPanel({ joinPath = '/join' }: { joinPath?: string }) {
+  const joinUrl = new URL(joinPath, window.location.origin).href;
   return (
     <section
       className="glass animate-fade-up relative overflow-hidden rounded-3xl p-6 text-center"
@@ -24,7 +23,7 @@ export default function QrPanel() {
         <h3 className="font-display text-xl font-semibold text-cream">Join the queue</h3>
         <div className="rounded-2xl bg-cream p-3 shadow-[0_0_28px_rgba(230,189,87,0.3)]">
           <QRCodeSVG
-            value={JOIN_URL}
+            value={joinUrl}
             size={190}
             level="H"
             marginSize={4}
@@ -34,11 +33,10 @@ export default function QrPanel() {
           />
         </div>
         <p className="text-sm font-semibold uppercase tracking-[0.18em] text-gold-300">
-          Scan to add your song
+          Песни и фото
         </p>
         <p className="max-w-[240px] text-xs leading-relaxed text-cream/60">
-          Point your phone camera at the code to open the guest page and add your favorite
-          holiday hit to the party queue.
+          Сканируйте камерой телефона, чтобы заказать песню или отправить фото на экран.
         </p>
       </div>
     </section>
