@@ -19,8 +19,8 @@ test('empty and small galleries remain safe; the full album is reached', () => {
   assert.deepEqual(photoMoment(2,2).indices,[0]);
   const seen=new Set(Array.from({length:300},(_,i)=>photoMoment(i,300).indices).flat());
   assert.equal(seen.size,300);
-  assert.equal(MOMENT_VISIBLE_MS,12000);
-  assert.equal(MOMENT_PAUSE_MS,30000);
+  assert.equal(MOMENT_VISIBLE_MS,5000);
+  assert.equal(MOMENT_PAUSE_MS,10000);
 });
 
 test('presentation timer alternates show and hide, and cleans up on disable', () => {
