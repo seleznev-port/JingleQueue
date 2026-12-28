@@ -39,13 +39,24 @@ export default async function yandex(request) {
 
   try {
     // Current Yandex Music web API. Legacy /handlers/*.jsx endpoints are retired.
-    const endpoint = new URL('https://api.music.yandex.ru/search');
+    const endpoint = new URL('https://api.music.yandex.net/search');
     endpoint.searchParams.set('text', query);
     endpoint.searchParams.set('type', 'track');
     endpoint.searchParams.set('page', '0');
 
+    const token = process.env.YANDEX_MUSIC_TOKEN;
+    if (!token) {
+      return Response.json({
+        error: 'Яндекс Музыка ещё не подключена: добавьте YANDEX_MUSIC_TOKEN в переменные окружения Netlify.'
+      }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+
     const response = await fetch(endpoint, {
       headers: {
+        Authorization: `OAuth ${token}`,
         Accept: 'application/json',
         'Accept-Language': 'ru-RU,ru;q=0.9',
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
@@ -62,8 +73,16 @@ export default async function yandex(request) {
     if (response.status === 429) {
       return Response.json({ items: [] }, { status: 429 });
     }
+    if (response.status === 401 || response.status === 403) {
+      return Response.json({
+        error: 'Яндекс Музыка отклонила авторизацию. Проверьте YANDEX_MUSIC_TOKEN в Netlify.'
+      }, {
+        status: 502,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
     if (!response.ok) {
-      return Response.json({ error: 'Сервис Яндекс Музыки временно недоступен.' }, {
+      return Response.json({ error: `Яндекс Музыка вернула HTTP ${response.status}.` }, {
         status: 502,
         headers: { 'Cache-Control': 'no-store' },
       });
